@@ -40,6 +40,12 @@ type CrossSectionStencilCapProps = {
   /** A stable token for `extraSources`, which is rebuilt on every render. */
   extraSourcesKey?: unknown;
   y: number;
+  /** Per-axis scale-compensation FACTORS (1 = no change) applied in world space:
+   *  XY about each entry's own origin, Z about the plate (z=0) — mirroring the
+   *  slicer's resin scale compensation so a live preview matches the sliced output.
+   *  Omit (or leave identity) for the in-scene cap, which must stay aligned with
+   *  the unscaled model. */
+  scaleCompensation?: { x: number; y: number; z: number };
   /** The y position of the OTHER clip boundary (if dual-cut is active).
    *  When provided, the stencil geometry is clipped by both planes so
    *  the stencil count matches the actual clipped model — eliminating
@@ -359,6 +365,27 @@ function composeTransformMatrix(transform: ModelTransform): THREE.Matrix4 {
   );
 }
 
+/**
+ * Post-multiply a world-space scale about (originX, originY) in XY and about the
+ * plate (z=0) in Z onto a model matrix. Applied AFTER the model transform (in world
+ * space), so it is correct regardless of the model's rotation — matching the slicer's
+ * per-part scale compensation exactly (see addTriangle in rasterLayerZipExport).
+ */
+function applyWorldScaleAboutOrigin(
+  matrix: THREE.Matrix4,
+  originX: number,
+  originY: number,
+  sx: number,
+  sy: number,
+  sz: number,
+): THREE.Matrix4 {
+  const toOrigin = new THREE.Matrix4().makeTranslation(-originX, -originY, 0);
+  const scale = new THREE.Matrix4().makeScale(sx, sy, sz);
+  const fromOrigin = new THREE.Matrix4().makeTranslation(originX, originY, 0);
+  // result = fromOrigin * scale * toOrigin * matrix
+  return fromOrigin.multiply(scale).multiply(toOrigin).multiply(matrix);
+}
+
 const worldBoundsScratch = new THREE.Box3();
 
 function getGeometryWorldZBounds(geometry: THREE.BufferGeometry, matrixWorld: THREE.Matrix4): { min: number; max: number } | null {
@@ -392,11 +419,18 @@ const STENCIL_CAP_ORDER = STENCIL_RENDER_ORDER_BASE + 0.45;
 
 type CachedModelStencilEntry = { signature: string; item: ModelStencilPassEntry };
 
-/** One stencil entry per model, reusing the cached one while its signature holds; drops the rest. */
+/**
+ * One stencil entry per model, reusing the cached one while its signature holds; drops the rest.
+ * `compX/Y/Z` are the scale-compensation factors (1 = none); they are part of the signature.
+ */
 function updateModelStencilEntries(
   entries: ReadonlyArray<CrossSectionStencilCapEntry>,
   cache: Map<string, CachedModelStencilEntry>,
+  compX: number,
+  compY: number,
+  compZ: number,
 ): ModelStencilPassEntry[] {
+  const hasCompensation = compX !== 1 || compY !== 1 || compZ !== 1;
   const liveIds = new Set<string>();
   const next: ModelStencilPassEntry[] = [];
 
@@ -417,6 +451,9 @@ function updateModelStencilEntries(
       transform.scale.x.toFixed(5),
       transform.scale.y.toFixed(5),
       transform.scale.z.toFixed(5),
+      compX.toFixed(5),
+      compY.toFixed(5),
+      compZ.toFixed(5),
     ].join('|');
 
     const cached = cache.get(entry.id);
@@ -425,7 +462,17 @@ function updateModelStencilEntries(
       continue;
     }
 
-    const matrix = composeTransformMatrix(transform);
+    let matrix = composeTransformMatrix(transform);
+    if (hasCompensation) {
+      matrix = applyWorldScaleAboutOrigin(
+        matrix,
+        transform.position.x,
+        transform.position.y,
+        compX,
+        compY,
+        compZ,
+      );
+    }
     const worldMatrix = composeCenteredGeometryMatrix(matrix, center);
     const hasProvidedBounds = Number.isFinite(providedMinZ) && Number.isFinite(providedMaxZ);
     const resolvedMinZ = hasProvidedBounds ? Number(providedMinZ) : null;
@@ -661,6 +708,7 @@ function CrossSectionStencilCapInner({
   extraSources,
   extraSourcesKey,
   y,
+  scaleCompensation,
   otherClipY,
   color = '#ffffff',
   planeWidthMm,
@@ -861,9 +909,12 @@ function CrossSectionStencilCapInner({
   // Entries whose geometry and transform are unchanged keep their object, so the
   // passes memoized on them skip the render.
   const [modelStencilEntryCache] = React.useState(() => new Map<string, CachedModelStencilEntry>());
+  const compX = scaleCompensation?.x ?? 1;
+  const compY = scaleCompensation?.y ?? 1;
+  const compZ = scaleCompensation?.z ?? 1;
   const modelStencilEntries = React.useMemo(
-    () => updateModelStencilEntries(entries, modelStencilEntryCache),
-    [entries, modelStencilEntryCache],
+    () => updateModelStencilEntries(entries, modelStencilEntryCache, compX, compY, compZ),
+    [entries, modelStencilEntryCache, compX, compY, compZ],
   );
 
   const visibleModelStencilEntries = React.useMemo(() => {
