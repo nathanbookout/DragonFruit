@@ -24,6 +24,7 @@ import { getBezierPointAtT } from '@/supports/Curves/BezierUtils';
 import { JOINT_DIAMETER_OFFSET_MM } from '@/supports/constants';
 import type { Segment, SupportCollections } from '@/supports/types';
 import { geometryVolumeMm3 } from './modelResinVolume';
+import { findPlateFootprintSource } from '@/supports/Rafts/Crenelated/geometry/modelHullFootprint';
 
 export interface SupportAndRaftResinInput {
   supportState: SupportCollections;
@@ -325,11 +326,16 @@ export function computeSupportAndRaftResinMl({
     );
 
     let raftMm3 = 0;
-    for (const circles of rootsByModel.values()) {
+    for (const [modelId, circles] of rootsByModel.entries()) {
       if (circles.length === 0) continue;
       // The exporter's own meshes, measured: this is where the chamfer, the
       // crenelated wall and the line-mode beam network stop being approximations.
-      for (const mesh of buildRaftMeshesForCircles({ circles, raft: raftSettings, clearance })) {
+      for (const mesh of buildRaftMeshesForCircles({
+        circles,
+        raft: raftSettings,
+        clearance,
+        model: findPlateFootprintSource(plateModels, modelId),
+      })) {
         raftMm3 += geometryVolumeMm3(mesh.geometry);
         mesh.geometry.dispose();
       }

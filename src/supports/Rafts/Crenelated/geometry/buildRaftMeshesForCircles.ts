@@ -12,6 +12,7 @@ import * as THREE from 'three';
 
 import type { RaftSettings, SupportBaseCircle } from '../RaftTypes';
 import type { PolygonWithHoles } from './polygonSet2d';
+import type { PlateFootprintSource } from './modelPlateFootprint';
 import { buildLineRaftEdgePairs } from './buildLineRaftEdgePairs';
 import { filterLineRaftEdges, generateUnionedLineRaftMesh } from './generateUnionedLineRaftMesh';
 import { generateChamferedBeam } from './generateChamferedBeam';
@@ -23,6 +24,8 @@ export interface RaftMeshesForCirclesInput {
   raft: RaftSettings;
   /** Model footprints the raft has to clear; null or empty means nothing in the way. */
   clearance?: readonly PolygonWithHoles[] | null;
+  /** The raft's own model, for the `supportsAndModel` footprint mode. */
+  model?: PlateFootprintSource | null;
 }
 
 /** The raft meshes this cluster prints; empty when nothing stands on the plate. */
@@ -30,8 +33,9 @@ export function buildRaftMeshesForCircles({
   circles,
   raft,
   clearance,
+  model,
 }: RaftMeshesForCirclesInput): THREE.Mesh[] {
-  const parts = buildRaftFootprintMeshes({ circles, raft, clearance });
+  const parts = buildRaftFootprintMeshes({ circles, raft, clearance, model });
   const meshes: THREE.Mesh[] = [];
 
   if (parts.baseMesh) {

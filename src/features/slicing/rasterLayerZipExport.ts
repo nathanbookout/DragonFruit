@@ -30,6 +30,7 @@ import {
 } from '@/features/slicing/sliceJobAssembly';
 import { quaternionFromGlobalEuler } from '@/utils/rotation';
 import { JOINT_DIAMETER_OFFSET_MM } from '@/supports/constants';
+import { findPlateFootprintSource } from '@/supports/Rafts/Crenelated/geometry/modelHullFootprint';
 
 const DEFAULT_MESH_CHUNK_TARGET_BYTES = 64 * 1024 * 1024;
 const MIN_MESH_CHUNK_TARGET_BYTES = 16 * 1024 * 1024;
@@ -1085,7 +1086,12 @@ export function buildSupportAndRaftWorldTriangles(
 
       // The one raft builder: base (or line beams) then wall, as the estimate
       // measures them. A model in the way drops whole beams, never cuts them.
-      for (const mesh of buildRaftMeshesForCircles({ circles, raft, clearance })) {
+      for (const mesh of buildRaftMeshesForCircles({
+        circles,
+        raft,
+        clearance,
+        model: findPlateFootprintSource(plateClearanceModels, modelKey),
+      })) {
         appendGeometryTriangles(sink, mesh.geometry);
       }
     }
