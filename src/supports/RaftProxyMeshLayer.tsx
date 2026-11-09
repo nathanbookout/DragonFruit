@@ -22,6 +22,7 @@ import {
 } from './Rafts/Crenelated/raftFootprintCircles';
 import { collectModelPlateFootprint, type PlateFootprintSource } from './Rafts/Crenelated/geometry/modelPlateFootprint';
 import { raftBandTopMm } from './Rafts/Crenelated/geometry/computeRaftFootprint';
+import { addModelOnlyRaftGroups, findPlateFootprintSource } from './Rafts/Crenelated/geometry/modelHullFootprint';
 import type { PolygonWithHoles } from './Rafts/Crenelated/geometry/polygonSet2d';
 
 interface RaftProxyMeshLayerProps {
@@ -55,6 +56,8 @@ interface RaftProxyMeshLayerProps {
 }
 
 const EMPTY_PLATE_CLEARANCE_TARGETS: readonly PlateFootprintSource[] = Object.freeze([]);
+const EMPTY_CLEARANCE: PolygonWithHoles[] = [];
+const EMPTY_MODEL_SOURCE_REFS: readonly unknown[] = Object.freeze([]);
 
 /**
  * Give a raft proxy geometry a bounds tree.
@@ -92,6 +95,8 @@ type RaftProxyCacheEntry = {
   raftSignature: string;
   /** The model clearance the meshes were cut with, by identity. */
   clearance: readonly PolygonWithHoles[];
+  /** Model geometry/transform refs, in "Supports + model" mode only (the hull follows the model). */
+  modelSourceRefs: readonly unknown[];
   geometriesByModel: Map<string, CachedRaftGeometry>;
 };
 
@@ -107,12 +112,15 @@ function raftProxyGeometries(
   raftSignature: string,
   clearance: readonly PolygonWithHoles[],
   footprintSourceRefs: readonly unknown[],
+  plateClearanceTargets: readonly PlateFootprintSource[],
+  modelSourceRefs: readonly unknown[],
 ): Map<string, CachedRaftGeometry> {
   if (
     raftProxyCache
     && sameRaftFootprintSource(raftProxyCache.footprintSourceRefs, footprintSourceRefs)
     && raftProxyCache.raftSignature === raftSignature
     && raftProxyCache.clearance === clearance
+    && sameRaftFootprintSource(raftProxyCache.modelSourceRefs, modelSourceRefs)
   ) {
     return raftProxyCache.geometriesByModel;
   }
@@ -120,6 +128,8 @@ function raftProxyGeometries(
   const rootCirclesByModel = collectRaftBaseCirclesByModel(supportState, {
     fallbackModelKey: RAFT_UNASSIGNED_MODEL_KEY,
   });
+  // "Supports + model" gives a model a raft even with no supports.
+  addModelOnlyRaftGroups(rootCirclesByModel, raft, plateClearanceTargets);
   const next = new Map<string, CachedRaftGeometry>();
 
   if (raft.bottomMode === 'solid') {
@@ -130,6 +140,7 @@ function raftProxyGeometries(
         baseColor: RAFT_BASE_COLOR,
         wallColor: RAFT_BASE_COLOR,
         clearance,
+        model: findPlateFootprintSource(plateClearanceTargets, fromModelKey(modelKey)),
       });
       if (!solid) continue;
 
@@ -154,6 +165,7 @@ function raftProxyGeometries(
         beamColor: RAFT_BASE_COLOR,
         wallColor: RAFT_BASE_COLOR,
         clearance,
+        model: findPlateFootprintSource(plateClearanceTargets, fromModelKey(modelKey)),
       });
       if (!line) continue;
 
@@ -183,6 +195,7 @@ function raftProxyGeometries(
 
   raftProxyCache = {
     footprintSourceRefs,
+    modelSourceRefs,
     raftSignature,
     clearance,
     geometriesByModel: next,
@@ -257,6 +270,9 @@ function buildRaftSignature(raft: RaftSettings): string {
     raft.crenulationSpacing,
     raft.lineWidthMm,
     raft.lineHeightMm,
+    raft.footprintMode,
+    raft.modelFootprintMarginPct,
+    raft.raftAvoidsModel ? 1 : 0,
   ].join('|');
 }
 
@@ -396,15 +412,21 @@ export function RaftProxyMeshLayer({
   const hasSelectedModels = selectedModelIdSet.size > 0;
   const raftSignature = React.useMemo(() => buildRaftSignature(raft), [raft]);
   const clearance = React.useMemo(
-    () => (raft.bottomMode === 'off'
-      ? []
+    () => (raft.bottomMode === 'off' || raft.raftAvoidsModel === false
+      ? EMPTY_CLEARANCE
       : clearanceFor(plateClearanceTargets, raftBandTopMm(raft))),
     [plateClearanceTargets, raft],
   );
+  const modelSourceRefs = React.useMemo<readonly unknown[]>(
+    () => (raft.footprintMode === 'supportsAndModel'
+      ? plateClearanceTargets.flatMap((source) => [source.id, source.geometry, source.transform])
+      : EMPTY_MODEL_SOURCE_REFS),
+    [plateClearanceTargets, raft.footprintMode],
+  );
 
   const geometriesByModel = React.useMemo(
-    () => raftProxyGeometries(supportState, raft, raftSignature, clearance, footprintSourceRefs),
-    [clearance, raft, raftSignature, supportState, footprintSourceRefs],
+    () => raftProxyGeometries(supportState, raft, raftSignature, clearance, footprintSourceRefs, plateClearanceTargets, modelSourceRefs),
+    [clearance, modelSourceRefs, plateClearanceTargets, raft, raftSignature, supportState, footprintSourceRefs],
   );
 
   const visibleEntries = React.useMemo<VisibleRaftEntry[]>(() => {

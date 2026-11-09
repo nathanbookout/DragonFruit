@@ -12,7 +12,7 @@ import {
 import { getSnapshot as getSupportSnapshot } from '@/supports/state';
 import { SUPPORT_TYPES } from '@/supports/supportTypeRegistry';
 import { getRaftSettings } from '@/supports/Rafts/Crenelated/RaftState';
-import { collectModelPlateFootprint, type PlateFootprintSource } from '@/supports/Rafts/Crenelated/geometry/modelPlateFootprint';
+import { collectRaftPlateClearance, type PlateFootprintSource } from '@/supports/Rafts/Crenelated/geometry/modelPlateFootprint';
 import { raftBandTopMm } from '@/supports/Rafts/Crenelated/geometry/computeRaftFootprint';
 import { buildRaftMeshesForCircles } from '@/supports/Rafts/Crenelated/geometry/buildRaftMeshesForCircles';
 import type { ContactDisk, Segment, Vec3 } from '@/supports/types';
@@ -30,7 +30,7 @@ import {
 } from '@/features/slicing/sliceJobAssembly';
 import { quaternionFromGlobalEuler } from '@/utils/rotation';
 import { JOINT_DIAMETER_OFFSET_MM } from '@/supports/constants';
-import { findPlateFootprintSource } from '@/supports/Rafts/Crenelated/geometry/modelHullFootprint';
+import { addModelOnlyRaftGroups, findPlateFootprintSource, raftGroupHasFootprintSource } from '@/supports/Rafts/Crenelated/geometry/modelHullFootprint';
 
 const DEFAULT_MESH_CHUNK_TARGET_BYTES = 64 * 1024 * 1024;
 const MIN_MESH_CHUNK_TARGET_BYTES = 16 * 1024 * 1024;
@@ -1075,13 +1075,18 @@ export function buildSupportAndRaftWorldTriangles(
 
     // A model standing on the plate keeps the sliced raft out of itself, exactly
     // as the viewport does — preview and print must not disagree.
-    const clearance = collectModelPlateFootprint(
+    const clearance = collectRaftPlateClearance(
+      raft,
       plateClearanceModels,
       raftBandTopMm(raft),
     );
 
+    // "Supports + model" gives a model a raft even with no supports.
+    addModelOnlyRaftGroups(rootsByModel, raft, plateClearanceModels, (id) => visibleModelIds.has(id));
+
     for (const [modelKey, circles] of rootsByModel.entries()) {
-      if (circles.length === 0) continue;
+      const footprintModel = findPlateFootprintSource(plateClearanceModels, modelKey);
+      if (!raftGroupHasFootprintSource(circles, raft, footprintModel)) continue;
       applyScaleOrigin(modelKey);
 
       // The one raft builder: base (or line beams) then wall, as the estimate
@@ -1090,7 +1095,7 @@ export function buildSupportAndRaftWorldTriangles(
         circles,
         raft,
         clearance,
-        model: findPlateFootprintSource(plateClearanceModels, modelKey),
+        model: footprintModel,
       })) {
         appendGeometryTriangles(sink, mesh.geometry);
       }

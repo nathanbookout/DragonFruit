@@ -18,6 +18,7 @@ import { filterLineRaftEdges, generateUnionedLineRaftMesh } from './generateUnio
 import { generateChamferedBeam } from './generateChamferedBeam';
 import { buildRaftFootprintMeshes } from './generateRaftFromFootprint';
 import { inflateModelPlateClearance } from './computeRaftFootprint';
+import { raftModelLineNodeCircles } from './modelHullFootprint';
 
 export interface RaftMeshesForCirclesInput {
   circles: readonly SupportBaseCircle[];
@@ -43,7 +44,9 @@ export function buildRaftMeshesForCircles({
   } else if (raft.bottomMode === 'line' && parts.footprint.length > 0) {
     // A model on the plate is never cut through: a beam it is in the way of is
     // dropped whole, so the clusters either side stay separate.
-    const nodes2d = circles.map((circle) => new THREE.Vector2(circle.x, circle.y));
+    // In `supportsAndModel` mode the beam network spans the model's hull too.
+    const nodes2d = [...circles, ...raftModelLineNodeCircles(raft, model)]
+      .map((circle) => new THREE.Vector2(circle.x, circle.y));
     const edgePairs = buildLineRaftEdgePairs(nodes2d, {
       hasBorderRing: true,
       keepFactor: 8,

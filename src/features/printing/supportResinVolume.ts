@@ -16,7 +16,7 @@
 import { contactEndpointsFor, SUPPORT_TYPES, type SupportCollectionKey } from '@/supports/supportTypeRegistry';
 import { resolveSegmentEndpoints, type ShaftEntity } from '@/supports/SupportPrimitives/Knot/segmentEndpoints';
 import { raftBandTopMm } from '@/supports/Rafts/Crenelated/geometry/computeRaftFootprint';
-import { collectModelPlateFootprint, type PlateFootprintSource } from '@/supports/Rafts/Crenelated/geometry/modelPlateFootprint';
+import { collectRaftPlateClearance, type PlateFootprintSource } from '@/supports/Rafts/Crenelated/geometry/modelPlateFootprint';
 import { buildRaftMeshesForCircles } from '@/supports/Rafts/Crenelated/geometry/buildRaftMeshesForCircles';
 import type { RaftSettings, SupportBaseCircle } from '@/supports/Rafts/Crenelated/RaftTypes';
 import { calculateDiskThickness } from '@/supports/SupportPrimitives/ContactDisk/contactDiskUtils';
@@ -24,7 +24,7 @@ import { getBezierPointAtT } from '@/supports/Curves/BezierUtils';
 import { JOINT_DIAMETER_OFFSET_MM } from '@/supports/constants';
 import type { Segment, SupportCollections } from '@/supports/types';
 import { geometryVolumeMm3 } from './modelResinVolume';
-import { findPlateFootprintSource } from '@/supports/Rafts/Crenelated/geometry/modelHullFootprint';
+import { addModelOnlyRaftGroups, findPlateFootprintSource, raftGroupHasFootprintSource } from '@/supports/Rafts/Crenelated/geometry/modelHullFootprint';
 
 export interface SupportAndRaftResinInput {
   supportState: SupportCollections;
@@ -320,21 +320,26 @@ export function computeSupportAndRaftResinMl({
 
     // The raft is trimmed where a model stands on the plate, so the estimate
     // measures the same footprint the viewport and the slicer build.
-    const clearance = collectModelPlateFootprint(
+    const clearance = collectRaftPlateClearance(
+      raftSettings,
       plateModels,
       raftBandTopMm(raftSettings),
     );
 
     let raftMm3 = 0;
+    // "Supports + model" gives a model a raft even with no supports.
+    addModelOnlyRaftGroups(rootsByModel, raftSettings, plateModels, (id) => visibleModelIds.has(id));
+
     for (const [modelId, circles] of rootsByModel.entries()) {
-      if (circles.length === 0) continue;
+      const footprintModel = findPlateFootprintSource(plateModels, modelId);
+      if (!raftGroupHasFootprintSource(circles, raftSettings, footprintModel)) continue;
       // The exporter's own meshes, measured: this is where the chamfer, the
       // crenelated wall and the line-mode beam network stop being approximations.
       for (const mesh of buildRaftMeshesForCircles({
         circles,
         raft: raftSettings,
         clearance,
-        model: findPlateFootprintSource(plateModels, modelId),
+        model: footprintModel,
       })) {
         raftMm3 += geometryVolumeMm3(mesh.geometry);
         mesh.geometry.dispose();
