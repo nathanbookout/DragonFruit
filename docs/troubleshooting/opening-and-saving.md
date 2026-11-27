@@ -69,6 +69,32 @@ Other quirks of the recent list:
 
 </details>
 
+### "Could not reload … Check that the file is still where it was imported from."
+
+<!-- source: src/features/scene/sceneImportMessages.ts -->
+
+**Reload from File** couldn't read the model's file. Put the file back where it was when you imported it, with the same name, and try again. If it has moved for good, delete the model and import it from the new place.
+
+<details>
+<summary>More detail</summary>
+
+**Reload from File** (right-click a model) reads the model's mesh file again from the path it was imported from. That fails when:
+
+- the file was moved, renamed or deleted, or its drive is disconnected
+- the file no longer holds a mesh
+- you cancelled at the "Repair recommended before slicing" dialog; that shows no message and leaves the model as it was
+
+With several models selected, the ones whose files could be read are still reloaded and the message becomes "Reloaded … of … models. The rest could not be read from their files."
+
+Nothing in the scene changes when a reload fails, so there is nothing to undo.
+
+Related messages:
+
+- "No source file to reload from." DragonFruit has no mesh file on record for the model, so the menu item is normally greyed out. This is the case for a model from a Lychee or ChiTuBox scene or a `.zip`, and for a piece made by cutting another model.
+- "… is one body of a multi-body file, so it cannot be reloaded on its own." The model was made with **Split to Bodies** from a 3MF. Its file holds all the bodies, not just this one. Import the 3MF again and split it again.
+
+</details>
+
 ## Lychee and ChiTuBox scenes
 
 ### "… is Experimental"

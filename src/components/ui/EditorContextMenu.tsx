@@ -21,6 +21,7 @@ import {
   Plus,
   Blocks,
   Shapes,
+  FolderSync,
   type LucideIcon,
 } from 'lucide-react';
 import { ContextMenu, type ContextMenuEntry } from '@/components/ui/ContextMenu';
@@ -35,6 +36,7 @@ export type EditorMenuAction =
   | 'undo-repairs'
   | 'remesh'
   | 'shrinkwrap'
+  | 'reload-from-file'
   | 'split-supports'
   | 'merge-supports'
   | 'supports-toggle-curve'
@@ -131,6 +133,8 @@ export const MENU_ITEMS: MenuItemDef[] = [
       { id: 'shrinkwrap', label: msg`Shrink-Wrap`, icon: RefreshCw },
     ],
   },
+  // Reads the model's mesh file again, for one edited outside the app.
+  { id: 'reload-from-file', label: msg`Reload from File`, icon: FolderSync },
   // Support scaffolding and geometry designation, each fanned out into a flyout
   // so the top level stays short.
   {

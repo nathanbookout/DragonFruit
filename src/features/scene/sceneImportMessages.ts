@@ -23,6 +23,10 @@ export function importLabelLoadingMesh(fileCount: number, translate: Translate):
   return fileCount > 1 ? translate(msg`Loading Mesh Files…`) : translate(msg`Loading Mesh…`);
 }
 
+export function importLabelReloading(fileCount: number, translate: Translate): string {
+  return fileCount > 1 ? translate(msg`Reloading Mesh Files…`) : translate(msg`Reloading Mesh…`);
+}
+
 export function importLabelAutoRepairing(fileCount: number, translate: Translate): string {
   return fileCount > 1 ? translate(msg`Auto-Repairing Meshes…`) : translate(msg`Auto-Repairing Mesh…`);
 }
@@ -76,6 +80,46 @@ export function importDetailPreparing(done: number, total: number, translate: Tr
  */
 export function reportRestoredModel(modelName: string, translate: Translate): string {
   return translate(msg`Restored ${modelName}`);
+}
+
+/**
+ * What a Reload from File did, as one toast.
+ *
+ * `clearedModifiers` adds that hollowing and holes went with the mesh they were cut into: the
+ * user reapplies them, and would otherwise find a solid model at slice time.
+ */
+export function reportReloadedModels(
+  modelNames: readonly string[],
+  clearedModifiers: boolean,
+  translate: Translate,
+): string {
+  const count = modelNames.length;
+  if (count === 1) {
+    const modelName = modelNames[0];
+    return clearedModifiers
+      ? translate(msg`Reloaded ${modelName}. Its hollowing and holes were removed with the old mesh.`)
+      : translate(msg`Reloaded ${modelName}`);
+  }
+  return clearedModifiers
+    ? translate(msg`Reloaded ${count} models. Hollowing and holes were removed with the old meshes.`)
+    : translate(msg`Reloaded ${count} models`);
+}
+
+/** Some of the models asked for were reloaded and the rest could not be. */
+export function reportReloadedSomeModels(done: number, total: number, translate: Translate): string {
+  return translate(msg`Reloaded ${done} of ${total} models. The rest could not be read from their files.`);
+}
+
+/** Nothing was reloaded. `fileName` is the one file asked for, or null when there were several. */
+export function reportReloadFailed(fileName: string | null, translate: Translate): string {
+  return fileName
+    ? translate(msg`Could not reload ${fileName}. Check that the file is still where it was imported from.`)
+    : translate(msg`Could not reload the models. Check that their files are still where they were imported from.`);
+}
+
+/** A model split out of a multi-body file has no file of its own to read back. */
+export function reportReloadNeedsWholeFile(modelName: string, translate: Translate): string {
+  return translate(msg`${modelName} is one body of a multi-body file, so it cannot be reloaded on its own.`);
 }
 
 export function importDetailPreparingGeometry(translate: Translate): string {

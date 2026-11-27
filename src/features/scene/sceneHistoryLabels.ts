@@ -191,6 +191,17 @@ export function unlinkModelsLabel(count: number): MessageDescriptor {
   });
 }
 
+export function reloadModelLabel(modelName: string): MessageDescriptor {
+  return msg({ message: `Reload ${modelName}`, context: 'Undo history entry' });
+}
+
+export function reloadModelsLabel(count: number): MessageDescriptor {
+  return msg({
+    message: plural(count, { one: 'Reload # model', other: 'Reload # models' }),
+    context: 'Undo history entry',
+  });
+}
+
 export function repairModelLabel(modelName: string): MessageDescriptor {
   return msg({ message: `Repair ${modelName}`, context: 'Undo history entry' });
 }

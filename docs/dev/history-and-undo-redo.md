@@ -378,6 +378,12 @@ so the mesh and the modifiers that describe it go back as one step. Writing
 the modifiers separately afterwards would leave two steps, the first of which
 undoes the mesh but not the drafts.
 
+`modifierRecord` names one model. A step that changes the modifiers of several
+models at once carries `modifierRecords`, the same record per model, and
+`applySceneSnapshot` restores each. Reload from File (`reloadModelsFromFile`)
+is the one writer: it swaps every selected model's mesh for its file's and
+clears the hollowing and holes that were cut into the old ones, as one step.
+
 ### Hollowing solid areas
 
 Solid areas ("blockers" in the code) are their own domain, `src/features/hollowing/history/`, with one

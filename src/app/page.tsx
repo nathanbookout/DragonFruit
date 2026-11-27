@@ -93,6 +93,7 @@ import {
   dispatchDeleteModelAction,
   resolveModelActionTargetIds,
 } from '@/features/scene/modelActionTargets';
+import { reloadableSourcePath } from '@/features/scene/reloadFromFile';
 import { alignModelToLift, buildLiftDropUpdates, buildLiftModeUpdates, getModelLowestWorldZ, isModelAutoLifted, PLATE_CLEARANCE_MM } from '@/features/scene/selectionLiftDrop';
 import { dropOverlaySupportedFormats, dropOverlayUnsupportedFormats } from '@/features/scene/sceneImportMessages';
 import {
@@ -3011,6 +3012,7 @@ export default function Home() {
       ? scene.models.filter((m) => scene.selectedModelIds.includes(m.id))
       : (scene.activeModelId ? scene.models.filter((m) => m.id === scene.activeModelId) : []);
     const canUnlink = selectedOrActiveModels.some((m) => !!m.linkGroupId);
+    const canReloadFromFile = selectedOrActiveModels.some((m) => reloadableSourcePath(m.sourcePath) !== null);
 
     return [
       ...(!hasTargetModel ? (['delete'] as const) : []),
@@ -3021,6 +3023,7 @@ export default function Home() {
       ...(!scene.canPasteModel ? (['paste'] as const) : []),
       ...(!canSplitSupports ? (['split-supports'] as const) : []),
       ...(!canMergeSupports ? (['merge-supports'] as const) : []),
+      ...(!canReloadFromFile ? (['reload-from-file'] as const) : []),
     ];
   }, [scene.activeModelId, scene.canPasteModel, scene.mode, scene.models, scene.selectedModelIds, supportsCanAddJoint, supportsCanToggleCurve]);
 
@@ -6139,6 +6142,19 @@ export default function Home() {
         if (targetId) {
           closeEditorContextMenu();
           void scene.undoRepairsInPlace(targetId);
+          return;
+        }
+        break;
+      }
+      case 'reload-from-file': {
+        const targetIds = resolveModelActionTargetIds({
+          modelIds: scene.models.map((model) => model.id),
+          selectedModelIds: scene.selectedModelIds,
+          activeModelId: scene.activeModelId,
+        });
+        if (targetIds.length > 0) {
+          closeEditorContextMenu();
+          void scene.reloadModelsFromFile(targetIds);
           return;
         }
         break;

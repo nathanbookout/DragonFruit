@@ -95,6 +95,7 @@ import {
   importLabelInspecting,
   importLabelLoadingMesh,
   importLabelMergingSupports,
+  importLabelReloading,
   importLabelScanningSupports,
   importLabelScenes,
   importLabelSplittingSupports,
@@ -104,6 +105,10 @@ import {
   reportImportedScene,
   reportMergeSupportsFailed,
   reportNoSceneImportHandler,
+  reportReloadFailed,
+  reportReloadNeedsWholeFile,
+  reportReloadedModels,
+  reportReloadedSomeModels,
   reportRestoredModel,
   reportScanFailed,
   reportScanned,
@@ -122,6 +127,7 @@ import {
 } from '@/features/scene/sceneImportMessages';
 import { duplicatedModelName, pastedModelName } from '@/features/scene/modelCopyNames';
 import { dissolveLoneLinkGroups } from '@/features/scene/linkGroups';
+import { fileNameFromPath, reloadableSourcePath, transformAfterReload } from '@/features/scene/reloadFromFile';
 import {
   repairCancelledMessage,
   repairedModelsMessage,
@@ -155,6 +161,8 @@ import {
   pasteModelLabel,
   pasteModelsLabel,
   renameLabel,
+  reloadModelLabel,
+  reloadModelsLabel,
   repairModelLabel,
   repairModelsLabel,
   SCENE_CHANGE_LABEL,
@@ -364,6 +372,8 @@ export type SceneSnapshot = {
   selectedModelIds: string[];
   supportState?: SupportState;
   modifierRecord?: { modelId: string; modifiers: ModelMeshModifiers | undefined };
+  /** As `modifierRecord`, for an entry that changes several models' modifiers at once (Reload from File). */
+  modifierRecords?: Array<{ modelId: string; modifiers: ModelMeshModifiers | undefined }>;
   /**
    * The beds, on the entries that add or remove one. Optional: a snapshot without
    * them leaves the plate list exactly as it is, which is what every entry that
@@ -2947,6 +2957,10 @@ export function useSceneCollectionManager(options?: {
     if (snapshot.modifierRecord) {
       storeModelMeshModifiers(snapshot.modifierRecord.modelId, cloneMeshModifiersForHistory(snapshot.modifierRecord.modifiers));
       clearPreparedGeometryCacheForModel(snapshot.modifierRecord.modelId);
+    }
+    for (const record of snapshot.modifierRecords ?? []) {
+      storeModelMeshModifiers(record.modelId, cloneMeshModifiersForHistory(record.modifiers));
+      clearPreparedGeometryCacheForModel(record.modelId);
     }
     // A colour change also repaints the vertex colours, and the geometry is shared with the
     // snapshot rather than copied, so the colour being restored has to be painted back.
@@ -8369,6 +8383,217 @@ export function useSceneCollectionManager(options?: {
   }, [_, emitSceneImportReport, models, shouldAutoRepairSceneImports]);
 
   /**
+   * Read each model's mesh file again and swap what it holds now over the model, as one undo step.
+   *
+   * For a mesh edited outside the app after it was arranged and supported. A model keeps its
+   * rotation, scale, plate, colour and material; its position moves only as far as
+   * `transformAfterReload` needs to keep the unchanged parts of the mesh where they were, which is
+   * what leaves the supports, held in world space, standing on them. Hollowing and holes were cut
+   * into the mesh being replaced, so they are cleared with it. A file is read once however many of
+   * the models came from it, and goes through the import's own loaders and auto-repair setting.
+   * Resolves true when every model asked for was reloaded.
+   */
+  const reloadModelsFromFile = useCallback(async (modelIds: readonly string[]): Promise<boolean> => {
+    const requestedIds = new Set(modelIds);
+    const reloadPathOf = (model: LoadedModel) => (
+      requestedIds.has(model.id) ? reloadableSourcePath(model.sourcePath) : null
+    );
+    const paths = [...new Set(
+      modelsRef.current.map(reloadPathOf).filter((path): path is string => path !== null),
+    )];
+    if (paths.length === 0) {
+      emitSceneImportReport(_(msg`No source file to reload from.`), 'warning');
+      return false;
+    }
+
+    const reloadedByPath = new Map<string, {
+      geometry: GeometryWithBounds;
+      splitBodies: GeometryWithBounds[];
+      fileSizeBytes: number;
+    }>();
+    let cancelledFiles = 0;
+
+    await withCleanupAsync(async () => {
+      for (const [index, path] of paths.entries()) {
+        const fileName = fileNameFromPath(path);
+        setImportProgress({
+          active: true,
+          type: 'mesh',
+          label: importLabelReloading(paths.length, _),
+          detail: paths.length > 1
+            ? importDetailIndexedFile(index + 1, paths.length, fileName, _)
+            : importDetailLoadingFile(fileName, _),
+          progress: null,
+        });
+        await waitForUiYield();
+
+        const outcome = await attemptAsync(async () => {
+          // Also the check that the file is still there: a missing one has no size.
+          const fileSizeBytes = await readNativeFileSize(path);
+          if (fileSizeBytes === null) throw new Error('the file could not be read');
+
+          // As a recent file is reopened: an STL is read from its path by the native loader, the
+          // other formats can fall back to the renderer's loaders, which parse the bytes.
+          const isStl = path.toLowerCase().endsWith('.stl');
+          const core = isStl ? null : await loadTauriCore();
+          const bytes = core
+            ? await core.invoke<ArrayBuffer>('read_print_file_bytes', { sourcePath: path })
+            : null;
+          const url = URL.createObjectURL(new File(bytes ? [new Uint8Array(bytes)] : [], fileName, {
+            type: 'application/octet-stream',
+          }));
+
+          return withCleanupAsync(async () => {
+            const loadOptions = {
+              nativeProcessingMode: getSavedImportDefaultsSettings().autoRepair ? 'auto' : 'none',
+              filePath: path,
+              onConfirmHeavyRepair: async (analysis: MeshAnalysisJson) => {
+                const choice = await requestMeshRepairConfirmation({ fileName, analysis, canRepairParts: true });
+                if (choice === 'cancel_import') throw new Error('MESH_IMPORT_CANCELLED_BY_USER');
+                return choice === 'load_as_is' ? 'skip' : choice;
+              },
+            } satisfies ProcessGeometryOptions;
+
+            if (path.toLowerCase().endsWith('.3mf')) {
+              const { merged, splitBodies } = await load3mfGeometryMergedWithSplitData(url, loadOptions);
+              return { geometry: merged, splitBodies, fileSizeBytes };
+            }
+            const geometry = await loadMeshGeometry(url, fileName, loadOptions);
+            return { geometry, splitBodies: [], fileSizeBytes };
+          }, () => URL.revokeObjectURL(url));
+        });
+
+        if (outcome.ok) {
+          if (countTriangles(outcome.value.geometry.geometry) > 0) {
+            reloadedByPath.set(path, outcome.value);
+          } else {
+            console.error(`[reloadModelsFromFile] ${path} produced no geometry`);
+          }
+        } else if (outcome.error instanceof Error && outcome.error.message === 'MESH_IMPORT_CANCELLED_BY_USER') {
+          cancelledFiles += 1;
+        } else {
+          console.error(`[reloadModelsFromFile] Reload of ${path} failed:`, outcome.error);
+        }
+      }
+    }, () => {
+      setImportProgress({ active: false, type: null, label: '', detail: '', progress: null });
+    });
+
+    // The loads awaited, so the scene they land in is the current one, not the one they started from.
+    const currentModels = modelsRef.current;
+    const supportState = getSnapshot();
+    const requestedCount = currentModels.filter((model) => reloadPathOf(model) !== null).length;
+    const reloadedIds = new Set<string>();
+    const reloadedNames: string[] = [];
+    const modifiersBefore: NonNullable<SceneSnapshot['modifierRecords']> = [];
+    const pathsInUse = new Set<string>();
+    let wholeFileOnlyName: string | null = null;
+
+    const nextModels = currentModels.map((model) => {
+      const path = reloadPathOf(model);
+      const reloaded = path ? reloadedByPath.get(path) : undefined;
+      if (!path || !reloaded) return model;
+
+      // "Split to Bodies" leaves each body the path of the whole file, which is not that body's mesh.
+      if (reloaded.splitBodies.length > 1 && !model.splitBodies) {
+        if (wholeFileOnlyName === null) wholeFileOnlyName = model.name;
+        return model;
+      }
+
+      // Models from one file share its vertex data, as duplicates do.
+      const geometry = pathsInUse.has(path)
+        ? cloneGeometryWithBounds(reloaded.geometry, { shared: true })
+        : reloaded.geometry;
+      pathsInUse.add(path);
+
+      const storedModifiers = getStoredMeshModifiers(model.id);
+      if (storedModifiers) {
+        modifiersBefore.push({ modelId: model.id, modifiers: cloneMeshModifiersForHistory(storedModifiers) });
+      }
+      reloadedIds.add(model.id);
+      reloadedNames.push(model.name);
+
+      const splitBodies = reloaded.splitBodies.length > 1 ? reloaded.splitBodies : undefined;
+      const sameBodyCount = (splitBodies?.length ?? 0) === (model.splitBodies?.length ?? 0);
+      return {
+        ...model,
+        geometry,
+        polygonCount: reloaded.geometry.nativePreview?.originalTriangleCount
+          ?? countTriangles(reloaded.geometry.geometry),
+        transform: transformAfterReload(model.transform, model.geometry, geometry, {
+          hasSupports: hasSupportsForModel(model.id, supportState),
+        }),
+        fileSizeBytes: reloaded.fileSizeBytes,
+        splitBodies,
+        // Per-body materials are aligned with the bodies, so they only carry over a file that
+        // still has as many.
+        ...(sameBodyCount ? {} : { bodyMaterialProfileIds: undefined, bodyColors: undefined }),
+        // The embedded original was the file as it used to be.
+        originalRef: undefined,
+      };
+    });
+
+    if (reloadedIds.size === 0) {
+      // A reload the user cancelled at the repair prompt has nothing to report.
+      if (cancelledFiles < paths.length) {
+        emitSceneImportReport(
+          wholeFileOnlyName !== null && requestedCount === 1
+            ? reportReloadNeedsWholeFile(wholeFileOnlyName, _)
+            : reportReloadFailed(paths.length === 1 ? fileNameFromPath(paths[0]) : null, _),
+          'error',
+          { durationMs: 6_000 },
+        );
+      }
+      return false;
+    }
+
+    const before = captureSceneSnapshot(currentModels, activeModelIdRef.current, selectedModelIdsRef.current);
+    const after = captureSceneSnapshot(nextModels, activeModelIdRef.current, selectedModelIdsRef.current);
+    if (modifiersBefore.length > 0) {
+      before.modifierRecords = modifiersBefore;
+      after.modifierRecords = modifiersBefore.map(({ modelId }) => ({ modelId, modifiers: undefined }));
+      for (const { modelId } of modifiersBefore) {
+        storeModelMeshModifiers(modelId, null);
+        clearPreparedGeometryCacheForModel(modelId);
+      }
+    }
+    setModels(nextModels);
+    const [onlyReloadedId] = reloadedIds;
+    pushSceneSnapshotHistory(
+      before,
+      after,
+      reloadedIds.size === 1 ? reloadModelLabel(reloadedNames[0]) : reloadModelsLabel(reloadedIds.size),
+      reloadedIds.size === 1 ? onlyReloadedId : undefined,
+    );
+
+    for (const model of nextModels) {
+      if (!reloadedIds.has(model.id)) continue;
+      // The next save must not write the old file's bytes beside the new mesh.
+      meshChunkStore.release(model.id, 'original');
+      void scheduleModelChunkBake(model);
+    }
+    // What was repaired and reported on is no longer the mesh in the scene.
+    setManuallyRepairedModelIds((prev) => prev.filter((id) => !reloadedIds.has(id)));
+    setMeshRepairReports((prev) => prev.filter((entry) => !reloadedIds.has(entry.id)));
+    setPendingMeshRepairReports((prev) => prev.filter((entry) => !reloadedIds.has(entry.id)));
+
+    if (reloadedIds.size < requestedCount) {
+      emitSceneImportReport(
+        reportReloadedSomeModels(reloadedIds.size, requestedCount, _),
+        'warning',
+        { durationMs: 6_000 },
+      );
+      return false;
+    }
+    emitSceneImportReport(
+      reportReloadedModels(reloadedNames, modifiersBefore.length > 0, _),
+      'success',
+      modifiersBefore.length > 0 ? { durationMs: 6_000 } : undefined,
+    );
+    return true;
+  }, [_, cloneGeometryWithBounds, emitSceneImportReport, pushSceneSnapshotHistory, requestMeshRepairConfirmation, waitForUiYield]);
+
+  /**
    * Re-runs the full native repair pipeline on each model in turn and swaps every result in as
    * one undo step. Intended for the manual "Repair Mesh" action, on one model or a selection.
    * The reports of every model that had one are shown together; a model that fails is reported
@@ -9168,6 +9393,7 @@ export function useSceneCollectionManager(options?: {
     openPendingMeshRepairReports,
     openMeshRepairReportForModel,
     undoRepairsInPlace,
+    reloadModelsFromFile,
     manuallyRepairedModelIds,
     dismissMeshRepairReports,
     sceneImportPlacementPrompt,
