@@ -4,6 +4,7 @@ import { buildBatchedBezierTubes, splitBatchedShafts } from '../Curves/batchedBe
 import type { InstancedContactCone } from '../SupportPrimitives/ContactCone/InstancedContactConeGroup';
 import { getConeCenterPosition, getConeQuaternionInto } from '../SupportPrimitives/ContactCone/contactConeUtils';
 import { calculateDiskThickness, getDiskCenter, getDiskRotationInto } from '../SupportPrimitives/ContactDisk/contactDiskUtils';
+import { resolveNibDepthMm } from '../SupportPrimitives/ContactDisk/contactFitDepth';
 import type { InstancedShaft } from '../SupportPrimitives/Shaft/InstancedShaftGroup';
 import type { ProxyModelGeometry } from '../SupportProxyMeshLayer';
 import type { MergedSupportGeometry } from './types';
@@ -400,10 +401,12 @@ export function buildMergedSupportGeometry(
         const contactRadius = Math.max(0.001, cone.profile.contactDiameterMm / 2);
         const effectiveSurfaceNormal = cone.surfaceNormal ?? cone.normal;
         const thickness = diskThicknessForCone(cone);
-        const penetration = Math.max(
-            0,
+        // The fit depth is the cone's own, not the profile's, so it is applied
+        // here rather than by the resolver, which sees only the authored depth.
+        const penetration = Math.max(0, resolveNibDepthMm(
             resolvePenetration ? resolvePenetration(cone.profile.penetrationMm) : (cone.profile.penetrationMm ?? 0),
-        );
+            cone.fitDepthMm,
+        ));
         const diskCenter = getDiskCenter(cone.pos, effectiveSurfaceNormal, thickness);
         getDiskRotationInto(effectiveSurfaceNormal, quaternion);
         writePlaced(

@@ -50,6 +50,8 @@ export interface ContactCone {
     normal: Vec3;               // Cone axis direction (points into model)
     surfaceNormal?: Vec3;       // ACTUAL surface normal (for disk alignment)
     diskLengthOverride?: number; // Override for disk thickness (e.g. from collision)
+    /** How far the nib sinks so its whole footprint meets the surface; measured by the store (`contactFitDepth.ts`). */
+    fitDepthMm?: number;
     placementSurface?: 'interior' | 'exterior';
     profile: SupportTipProfile;
     socketJointId?: string;      // The Joint this cone connects to (optional for Leaf)

@@ -79,6 +79,12 @@ export type ConeBatchSlot = {
    * input (`contactPenetration.ts`), never part of this record.
    */
   penetrationMm: number;
+  /**
+   * The measured depth that seats the nib's whole footprint on the model
+   * (`contactFitDepth.ts`); 0 where the surface is flat under it. Scene state,
+   * unlike the computed penetration, so it rides the slot.
+   */
+  fitDepthMm: number;
 };
 
 /**
@@ -211,6 +217,7 @@ export function buildConeSlotIndex(
         // standoff resolves to the identical thickness.
         diskThickness: getDiskThicknessForCone(cone),
         penetrationMm: cone.profile.penetrationMm ?? 0,
+        fitDepthMm: cone.fitDepthMm ?? 0,
         ...(cone.modelId !== undefined ? { modelId: cone.modelId } : {}),
       };
 

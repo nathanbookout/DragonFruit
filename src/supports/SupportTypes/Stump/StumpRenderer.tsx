@@ -120,6 +120,7 @@ export const StumpRenderer = React.memo(function StumpRenderer({
                 normal={effectiveCone.normal}
                 surfaceNormal={effectiveCone.surfaceNormal}
                 diskLengthOverride={effectiveCone.diskLengthOverride}
+                fitDepthMm={effectiveCone.fitDepthMm}
                 profile={effectiveCone.profile}
                 color={visuals.color}
                 emissive={visuals.emissive}

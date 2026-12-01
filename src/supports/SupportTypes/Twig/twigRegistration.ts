@@ -90,6 +90,7 @@ registerSupportExportGroup<Twig>('twig', (twig) => {
         normal: disk.coneAxis,
         surfaceNormal: disk.surfaceNormal,
         diskLengthOverride: disk.diskLengthOverride,
+        fitDepthMm: disk.fitDepthMm,
         profile: disk.profile,
         contactDiameterMm: disk.contactDiameterMm,
     }, globalPenetrationMm());

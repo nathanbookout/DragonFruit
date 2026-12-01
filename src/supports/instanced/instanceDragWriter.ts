@@ -333,6 +333,7 @@ const scratchConeSlot: ConeBatchSlot = {
   contactRadius: 0,
   diskThickness: 0,
   penetrationMm: 0,
+  fitDepthMm: 0,
 };
 
 function shiftInto(

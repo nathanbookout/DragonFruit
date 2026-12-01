@@ -8,6 +8,7 @@ import {
   subscribeToProfileStore,
 } from '@/features/profiles/profileStore';
 import { calculateTipOffset } from '@/supports/rendering/calculateTipOffset';
+import { resolveNibDepthMm } from '@/supports/SupportPrimitives/ContactDisk/contactFitDepth';
 
 /**
  * How deep a contact primitive's nib is sunk into the model, in millimetres.
@@ -26,6 +27,8 @@ import { calculateTipOffset } from '@/supports/rendering/calculateTipOffset';
 /** The authored fallback a slot carries, when the profile does not compute one. */
 export type ContactPenetrationSlot = {
   penetrationMm?: number;
+  /** The contact's measured fit depth: a floor under whichever depth applies. */
+  fitDepthMm?: number;
 };
 
 export type ContactPenetrationResolver = (slot: ContactPenetrationSlot) => number;
@@ -53,13 +56,13 @@ export function useContactPenetrationResolver(): ContactPenetrationResolver {
       const pxY = activePrinter.pixelSize?.y
         ? activePrinter.pixelSize.y / 1000
         : (activePrinter.buildVolumeMm?.depth ?? 89) / (activePrinter.display?.resolutionY ?? 1620);
-      return calculateTipOffset(
+      return resolveNibDepthMm(calculateTipOffset(
         activeMaterial.antiAliasingSettings,
         activeMaterial.layerHeightMm,
         pxX,
         pxY,
-      );
+      ), slot.fitDepthMm);
     }
-    return slot.penetrationMm ?? 0;
+    return resolveNibDepthMm(slot.penetrationMm ?? 0, slot.fitDepthMm);
   }, [activeMaterial, activePrinter]);
 }

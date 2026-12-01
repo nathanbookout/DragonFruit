@@ -33,6 +33,20 @@ Implemented in `calculateDiskThickness` (`src/supports/SupportPrimitives/Contact
 > [!WARNING]
 > **Legacy clamp on `maxStandoffMm`.** A `maxStandoffMm` of exactly `1.5` is treated as the old default and silently clamped to `0.35`; any other value is used as authored. A user who deliberately sets 1.5 gets 0.35. Keep this in mind before trusting a profile's stored number — and before changing the default, which would change which profiles the clamp catches.
 
+## Fit depth: seating on a curve
+
+The disk's face is flat and tangent to the model at the contact point. On a convex curve tighter than the contact diameter only its centre touches: the surface falls away under the rim and leaves a gap, in the viewport and in the print.
+
+The store measures that gap and stamps it on the contact as `fitDepthMm`, and every builder of the disk — the Support-mode batches, the detail renderers, the Prepare proxy and its merged geometry, the STL export and the slicer — sinks it by at least that much. The depth actually used is the deeper of the fit depth and the profile's own embed depth (the material's tip offset, or `penetrationMm`).
+
+- Measured by rays cast into the model along the surface normal from two rings of the footprint, the rim and half way in. The deepest gap wins.
+- A ray that finds no surface is ignored. The disk overhangs an edge there, and sinking further would run it down the side of the wall.
+- Capped at the contact radius.
+- Measured when the store writes the entity — a placement, a tip drag, a settings edit, an undo — and only for a contact that write changed. It needs the model's mesh in the mesh geometry store; without one (a scene being loaded, a headless run) the contact keeps the value it has.
+- Not re-measured when the model is scaled, and a scene saved before this existed carries none. Dragging the tip or re-placing the support measures it.
+
+Implemented in `measureContactFitDepthMm` (`src/supports/SupportPrimitives/ContactDisk/contactFitDepth.ts`) and applied by `fitContactsToModel` in `src/supports/state.ts`.
+
 ## Behavior
 
 - The disk is draggable across the model surface: `ContactDiskHud` renders a ring gizmo around it, and `contactDiskDragController` runs the drag session.
@@ -50,6 +64,7 @@ Implemented in `calculateDiskThickness` (`src/supports/SupportPrimitives/Contact
 
 - A disk contacts the model only; it never seats on the plate, the raft, or another support.
 - Thickness is computed on read — do not persist it as an authored value.
+- `fitDepthMm` is measured by the store, not authored — a builder that sets it by hand is overwritten on the next write that touches the contact.
 - `diskLengthOverride` bypasses the computed thickness where a caller needs a fixed one.
 
 ## Related

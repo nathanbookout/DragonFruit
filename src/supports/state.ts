@@ -20,6 +20,8 @@ import type { ContactCone, SupportTipProfile } from './SupportPrimitives/Contact
 import { getFinalSocketPosition } from './SupportPrimitives/ContactCone/contactConeUtils';
 import { resolveSegmentEndpoints, type ShaftEntity } from './SupportPrimitives/Knot/segmentEndpoints';
 import { calculateDiskThickness } from './SupportPrimitives/ContactDisk/contactDiskUtils';
+import { measureContactFitDepthMm } from './SupportPrimitives/ContactDisk/contactFitDepth';
+import { getMeshEntryForAutoBrace } from './autoBracing/meshGeometryStore';
 import { emitSupportInteractionReset } from './interaction/supportInteractionReset';
 import { getJointDiameter, JOINT_DIAMETER_OFFSET_MM } from './constants';
 import { mapImportPayloadEntities, mapSupportEntities } from './supportCollections';
@@ -3158,19 +3160,70 @@ export function addRoot(root: Roots) {
  * preferred; `(typeId, entity)` is for a caller with no stamped entity yet.
  * Roots and host knots are added as ordinary entities, not bundled.
  */
+/**
+ * Measure how deep each of an entity's contacts must sink to meet its model
+ * (`contactFitDepth.ts`) and stamp it on the contact as `fitDepthMm`.
+ *
+ * Runs in the store's entity writers, so a placement, a tip drag, a settings
+ * edit and an undo all pass through it without naming it. A contact the write
+ * left untouched (the same object as in `previous`) keeps what it has, and so
+ * does every contact when the model's mesh is not registered -- a scene load,
+ * a test -- because there is nothing to measure against.
+ *
+ * Returns the entity itself when nothing changed.
+ */
+function fitContactsToModel<E extends { id: string }>(typeId: SupportTypeId, entity: E, previous?: unknown): E {
+    const modelId = (entity as { modelId?: string }).modelId;
+    const mesh = modelId ? getMeshEntryForAutoBrace(modelId)?.mesh : undefined;
+    if (!mesh) return entity;
+
+    type Contact = {
+        pos: Vec3;
+        normal?: Vec3;
+        surfaceNormal?: Vec3;
+        contactDiameterMm?: number;
+        profile?: { type?: string; contactDiameterMm?: number };
+        fitDepthMm?: number;
+    };
+    const record = entity as unknown as Record<string, Contact | undefined>;
+    const previousRecord = previous as Record<string, Contact | undefined> | undefined;
+
+    let next: Record<string, unknown> | null = null;
+    for (const { kind, field } of contactEndpointsFor(typeId)) {
+        const contact = record[field];
+        if (!contact || previousRecord?.[field] === contact) continue;
+
+        // Only a nib has a flat face to seat: a twig disk, or a cone wearing the disk tip.
+        const diameter = kind === 'disk'
+            ? contact.contactDiameterMm
+            : (contact.profile?.type === 'disk' ? contact.profile.contactDiameterMm : undefined);
+        const surfaceNormal = contact.surfaceNormal ?? contact.normal;
+        const depth = diameter && surfaceNormal
+            ? measureContactFitDepthMm(mesh, contact.pos, surfaceNormal, diameter / 2)
+            : 0;
+        if (depth === (contact.fitDepthMm ?? 0)) continue;
+
+        const { fitDepthMm: _stale, ...rest } = contact;
+        next ??= { ...entity };
+        next[field] = depth > 0 ? { ...rest, fitDepthMm: depth } : rest;
+    }
+    return (next as E | null) ?? entity;
+}
+
 export function addSupportEntity<E extends { typeId?: SupportTypeId; id: string; settingsCodeHex?: string }>(entity: E): void;
 export function addSupportEntity<E extends { id: string; settingsCodeHex?: string }>(typeId: SupportTypeId, entity: E): void;
 export function addSupportEntity(
     typeIdOrEntity: SupportTypeId | { typeId?: SupportTypeId; id: string; settingsCodeHex?: string },
     maybeEntity?: { id: string; settingsCodeHex?: string },
 ): void {
-    const entity = typeof typeIdOrEntity === 'string' ? maybeEntity : typeIdOrEntity;
+    const givenEntity = typeof typeIdOrEntity === 'string' ? maybeEntity : typeIdOrEntity;
     const typeId = typeof typeIdOrEntity === 'string'
         ? typeIdOrEntity
         : resolveSupportTypeIdOf(typeIdOrEntity);
-    if (!typeId || !entity) {
-        throw new Error(`addSupportEntity: entity ${entity?.id ?? '?'} carries no type and none was given`);
+    if (!typeId || !givenEntity) {
+        throw new Error(`addSupportEntity: entity ${givenEntity?.id ?? '?'} carries no type and none was given`);
     }
+    const entity = fitContactsToModel(typeId, givenEntity);
 
     const descriptor = getSupportTypeDescriptor(typeId);
     if (descriptor.hasEditableSettings && entity.settingsCodeHex) {
@@ -3283,10 +3336,10 @@ function applySupportEntityUpdate(
     const previousEntity = state[key][entity.id];
     if (!previousEntity) return;
 
-    let next = entity;
+    let next = fitContactsToModel(typeId, entity, previousEntity);
     if (descriptor.hasEditableSettings) {
         const cachedHex = getCachedSupportSettingsHex(typeId, entity.id, entity.settingsCodeHex ?? undefined);
-        if (!entity.settingsCodeHex && cachedHex) next = { ...entity, settingsCodeHex: cachedHex };
+        if (!entity.settingsCodeHex && cachedHex) next = { ...next, settingsCodeHex: cachedHex };
         if (next.settingsCodeHex) setCachedSupportSettingsHex(typeId, next.id, next.settingsCodeHex);
     }
 
@@ -3374,11 +3427,12 @@ function replaceSupportEntity(
     entity: { id: string },
 ): boolean {
     const key = getSupportTypeDescriptor(typeId).location.key;
-    if (!state[key][entity.id]) return false;
+    const previousEntity = state[key][entity.id];
+    if (!previousEntity) return false;
 
     setState({
         ...state,
-        [key]: { ...state[key], [entity.id]: { ...entity, typeId } },
+        [key]: { ...state[key], [entity.id]: { ...fitContactsToModel(typeId, entity, previousEntity), typeId } },
     });
     notify();
     return true;

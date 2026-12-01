@@ -339,7 +339,7 @@ function collectConeDragWrites(
     }
     if (slot.diskInstance !== undefined && diskBatch) {
         const penetration = handles.resolvePenetration?.(scratchConeSlot)
-            ?? scratchConeSlot.penetrationMm;
+            ?? Math.max(scratchConeSlot.penetrationMm, scratchConeSlot.fitDepthMm);
         writeConeDiskMatrix(diskBatch, slot.diskInstance, scratchConeSlot, penetration);
         touched.add(diskBatch);
     }

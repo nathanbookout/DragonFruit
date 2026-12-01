@@ -23,6 +23,8 @@ interface ContactDiskRendererProps {
     contactDiameterMm: number;
     overrideThickness?: number; // Explicit thickness from collision logic
     penetrationMm?: number;
+    /** Measured depth that seats the whole footprint on the model (`contactFitDepth.ts`). */
+    fitDepthMm?: number;
     color?: string;
     transparent?: boolean;
     opacity?: number;
@@ -48,6 +50,7 @@ export function ContactDiskRenderer({
     contactDiameterMm,
     overrideThickness,
     penetrationMm = 0,
+    fitDepthMm = 0,
     color = '#ff8800',
     transparent = false,
     opacity = 1,
@@ -110,7 +113,7 @@ export function ContactDiskRenderer({
     // Surface is at Local Y = -thickness / 2.
     // Tip Center is at Local Y = +thickness / 2.
 
-    const effectivePenetration = Math.max(0, effectivePenetrationMm);
+    const effectivePenetration = Math.max(0, effectivePenetrationMm, fitDepthMm);
     const hoverVisible = isHovered && isInteractable && isParentSelected;
     const displayColor = isContactDiskSelected ? '#c11f61' : color;
     const displayEmissive = hoverVisible ? '#efd8c2' : '#000000';

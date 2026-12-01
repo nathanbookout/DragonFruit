@@ -267,6 +267,7 @@ export const TrunkRenderer = React.memo(function TrunkRenderer({ trunk: baseTrun
                 normal={effectiveCone.normal}
                 surfaceNormal={effectiveCone.surfaceNormal}
                 diskLengthOverride={effectiveCone.diskLengthOverride}
+                fitDepthMm={effectiveCone.fitDepthMm}
                 profile={effectiveCone.profile}
                 color={visuals.color}
                 emissive={visuals.emissive}

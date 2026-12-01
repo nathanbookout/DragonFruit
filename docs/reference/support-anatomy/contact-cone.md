@@ -16,7 +16,7 @@ The contact cone is the terminal piece that interfaces a support with the model.
 ## Behavior
 
 - The cone axis follows the averaged surface normal under the contact footprint.
-- The tip may embed slightly into the model surface.
+- The tip may embed slightly into the model surface. A cone wearing the disk tip also sinks by its measured `fitDepthMm`, so the whole contact face meets a curved surface — see [Contact Disk](contact-disk.md#fit-depth-seating-on-a-curve).
 - The cone is the terminal element for support types that end on the model.
 
 ## Constraints

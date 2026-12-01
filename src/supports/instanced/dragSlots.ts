@@ -361,6 +361,7 @@ export function fillConeBatchSlot(
   target.contactRadius = Math.max(0.001, cone.profile.contactDiameterMm / 2);
   target.diskThickness = getDiskThicknessForCone(cone);
   target.penetrationMm = cone.profile.penetrationMm ?? 0;
+  target.fitDepthMm = cone.fitDepthMm ?? 0;
   if (modelId !== undefined) target.modelId = modelId;
   else delete target.modelId;
   return true;
@@ -383,6 +384,7 @@ export function coneBatchSlotFromContact(
     contactRadius: 0,
     diskThickness: 0,
     penetrationMm: 0,
+    fitDepthMm: 0,
   };
   return fillConeBatchSlot(slot, cone, supportId, modelId) ? slot : null;
 }

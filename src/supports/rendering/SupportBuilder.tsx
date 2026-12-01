@@ -412,6 +412,7 @@ export function SupportBuilder({
                         profile={disk.profile}
                         contactDiameterMm={disk.contactDiameterMm}
                         overrideThickness={disk.diskLengthOverride}
+                        fitDepthMm={disk.fitDepthMm}
                         color={anatomyOverrides?.tipDisk || color}
                         transparent={isPreview}
                         opacity={opacity}
@@ -429,6 +430,7 @@ export function SupportBuilder({
                         normal={cone.normal}
                         surfaceNormal={cone.surfaceNormal}
                         diskLengthOverride={cone.diskLengthOverride}
+                        fitDepthMm={cone.fitDepthMm}
                         profile={cone.profile}
                         color={color}
                         diskColor={anatomyOverrides?.tipDisk}
@@ -447,6 +449,7 @@ export function SupportBuilder({
                         normal={data.contactCone.normal}
                         surfaceNormal={data.contactCone.surfaceNormal}
                         diskLengthOverride={data.contactCone.diskLengthOverride}
+                        fitDepthMm={data.contactCone.fitDepthMm}
                         profile={data.contactCone.profile}
                         color={color}
                         diskColor={anatomyOverrides?.tipDisk}

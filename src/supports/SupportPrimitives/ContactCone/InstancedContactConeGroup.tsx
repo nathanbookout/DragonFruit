@@ -5,6 +5,7 @@ import type { Vec3 } from '../../types';
 import type { SupportTipProfile } from './types';
 import { getConeCenterPosition, getConeQuaternionInto } from './contactConeUtils';
 import { calculateDiskThickness, getDiskCenter, getDiskRotationInto } from '../ContactDisk/contactDiskUtils';
+import { resolveNibDepthMm } from '../ContactDisk/contactFitDepth';
 import { HIDDEN_INSTANCE_MATRIX } from '../hiddenInstanceMatrix';
 import { INSTANCED_MESH_RAYCAST } from '../instancedRaycast';
 import { writeInstanceColors } from '../instanceColorWriter';
@@ -27,6 +28,7 @@ export interface InstancedContactCone {
     normal: Vec3;
     surfaceNormal?: Vec3;
     diskLengthOverride?: number;
+    fitDepthMm?: number;
     profile: SupportTipProfile;
 }
 
@@ -610,14 +612,14 @@ export function InstancedContactConeGroup({
         if (activeMaterial && activePrinter && activeMaterial.antiAliasingSettings?.tipOffsetDisplayInUi) {
             const pxX = activePrinter.pixelSize?.x ? activePrinter.pixelSize.x / 1000 : (activePrinter.buildVolumeMm?.width ?? 143) / (activePrinter.display?.resolutionX ?? 2560);
             const pxY = activePrinter.pixelSize?.y ? activePrinter.pixelSize.y / 1000 : (activePrinter.buildVolumeMm?.depth ?? 89) / (activePrinter.display?.resolutionY ?? 1620);
-            return calculateTipOffset(
+            return resolveNibDepthMm(calculateTipOffset(
                 activeMaterial.antiAliasingSettings,
                 activeMaterial.layerHeightMm,
                 pxX,
                 pxY
-            );
+            ), cone.fitDepthMm);
         }
-        return cone.profile.penetrationMm ?? 0;
+        return resolveNibDepthMm(cone.profile.penetrationMm ?? 0, cone.fitDepthMm);
     }, [activeMaterial, activePrinter]);
 
     const validCones = useMemo(() => {

@@ -18,6 +18,7 @@ import { buildRaftMeshesForCircles } from '@/supports/Rafts/Crenelated/geometry/
 import type { ContactDisk, Segment, Vec3 } from '@/supports/types';
 import { getFinalSocketPosition } from '@/supports/SupportPrimitives/ContactCone/contactConeUtils';
 import { calculateDiskThickness, getDiskCenter, getDiskRotation } from '@/supports/SupportPrimitives/ContactDisk/contactDiskUtils';
+import { resolveNibDepthMm } from '@/supports/SupportPrimitives/ContactDisk/contactFitDepth';
 import { getBezierPointAtT } from '@/supports/Curves/BezierUtils';
 import { resolveSegmentEndpoints, type ShaftEntity } from '@/supports/SupportPrimitives/Knot/segmentEndpoints';
 import {
@@ -772,6 +773,7 @@ function appendContactConePrimitive(
     normal: { x: number; y: number; z: number };
     surfaceNormal?: { x: number; y: number; z: number };
     diskLengthOverride?: number;
+    fitDepthMm?: number;
     profile: { contactDiameterMm: number; bodyDiameterMm: number; type?: string; diskThicknessMm?: number; maxStandoffMm?: number; standoffAngleThreshold?: number; penetrationMm?: number };
   },
   radialSegments = 12,
@@ -780,10 +782,12 @@ function appendContactConePrimitive(
 ): void {
   const socket = getFinalSocketPosition(cone as any);
   const effectiveNormal = cone.surfaceNormal ?? cone.normal;
+  // Sunk at least far enough for the whole contact face to meet the model.
+  const depthMm = resolveNibDepthMm(penetrationMm, cone.fitDepthMm);
   const start = new THREE.Vector3(
-    cone.pos.x - effectiveNormal.x * penetrationMm,
-    cone.pos.y - effectiveNormal.y * penetrationMm,
-    cone.pos.z - effectiveNormal.z * penetrationMm,
+    cone.pos.x - effectiveNormal.x * depthMm,
+    cone.pos.y - effectiveNormal.y * depthMm,
+    cone.pos.z - effectiveNormal.z * depthMm,
   );
   const end = new THREE.Vector3(socket.x, socket.y, socket.z);
   const g = createFrustumGeometryBetween(
@@ -811,7 +815,9 @@ function appendContactDiskPrimitive(
   const center = getDiskCenter(disk.pos, disk.surfaceNormal, thickness);
   const rotation = getDiskRotation(disk.surfaceNormal);
 
-  const cylinderHeight = thickness + penetrationMm;
+  // Sunk at least far enough for the whole footprint to meet the model.
+  const depthMm = resolveNibDepthMm(penetrationMm, disk.fitDepthMm);
+  const cylinderHeight = thickness + depthMm;
   const cylinderGeom = new THREE.CylinderGeometry(radius, radius, cylinderHeight, Math.max(4, Math.floor(radialSegments)));
 
   const groupMatrix = new THREE.Matrix4().compose(
@@ -820,7 +826,7 @@ function appendContactDiskPrimitive(
     new THREE.Vector3(1, 1, 1),
   );
 
-  const cylinderMatrix = groupMatrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, -penetrationMm / 2, 0));
+  const cylinderMatrix = groupMatrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, -depthMm / 2, 0));
   cylinderGeom.applyMatrix4(cylinderMatrix);
   appendGeometryTriangles(sink, cylinderGeom);
   cylinderGeom.dispose();

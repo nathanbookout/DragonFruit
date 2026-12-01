@@ -77,7 +77,7 @@ export function getContactConeLowestZ(cone: ContactCone): number {
     );
     if (profile.type === 'disk') {
         const surfaceRadialZ = Math.sqrt(Math.max(0, 1 - surfaceNormal.z * surfaceNormal.z));
-        const diskBackZ = pos.z - surfaceNormal.z * Math.max(0, profile.penetrationMm);
+        const diskBackZ = pos.z - surfaceNormal.z * Math.max(0, profile.penetrationMm, cone.fitDepthMm ?? 0);
         lowestZ = Math.min(lowestZ, Math.min(diskBackZ, startZ) - contactRadius * surfaceRadialZ);
     }
     return lowestZ;

@@ -125,6 +125,25 @@ test('root, joint and disk-profile cone land in the expected groups', () => {
     assert.ok(bounds.max.z >= 10, `cone tip z ${bounds.max.z}`);
 });
 
+test('a contact disk sinks by its fit depth, under whichever depth the profile resolves', () => {
+    // The disk's face sits on the contact point at z = 10, with the model above
+    // the surface normal's tail: sinking moves the face down the normal.
+    const lowestZ = (fitDepthMm: number | undefined, resolvePenetration?: () => number) => {
+        const model = emptyModel();
+        model.cones = [{ ...diskCone('cone', [0, 0, 10]), fitDepthMm }];
+        return buildMergedSupportGeometry(model, resolvePenetration ? { resolvePenetration } : undefined)
+            .geometry.boundingBox!.min.z;
+    };
+    const near = (actual: number, expected: number) =>
+        assert.ok(Math.abs(actual - expected) < 1e-6, `expected ${expected}, got ${actual}`);
+
+    near(lowestZ(undefined), 10 - DISK_PROFILE.penetrationMm);
+    near(lowestZ(0.3), 9.7);
+    // A material-driven depth is floored by the fit depth, not replaced by it.
+    near(lowestZ(0.3, () => 0.1), 9.7);
+    near(lowestZ(0.3, () => 0.5), 9.5);
+});
+
 test('curved shafts sweep tubes and add triangles', () => {
     const straight = emptyModel();
     straight.shafts = [shaft('straight', [0, 0, 0], [0, 0, 10], 1)];

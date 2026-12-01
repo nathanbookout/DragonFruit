@@ -196,6 +196,8 @@ export interface ContactDisk {
     surfaceNormal: Vec3;
     coneAxis: Vec3;
     diskLengthOverride?: number;
+    /** How far the disk sinks so its whole footprint meets the surface; measured by the store (`contactFitDepth.ts`). */
+    fitDepthMm?: number;
     placementSurface?: 'interior' | 'exterior';
     profile: ContactDiskProfile;
     contactDiameterMm: number;

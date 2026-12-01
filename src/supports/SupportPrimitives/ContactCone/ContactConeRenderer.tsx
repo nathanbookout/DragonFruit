@@ -26,6 +26,7 @@ interface ContactConeRendererProps {
     normal: Vec3;                       // Cone axis (points into model)
     surfaceNormal?: Vec3;               // Actual surface normal (for disk alignment)
     diskLengthOverride?: number;        // Explicit thickness from collision logic
+    fitDepthMm?: number;                // Measured nib depth that seats it on the model
     profile?: SupportTipProfile;        // Cone dimensions
     color?: string;
     diskColor?: string;                 // Explicit override for disk
@@ -69,6 +70,7 @@ export function ContactConeRenderer({
     normal,
     surfaceNormal,
     diskLengthOverride,
+    fitDepthMm,
     profile = DEFAULT_TIP_PROFILE,
     color = '#c8752a',
     emissive = '#000000',
@@ -341,6 +343,7 @@ export function ContactConeRenderer({
                     contactDiameterMm={profile.contactDiameterMm}
                     overrideThickness={primitiveThickness} // Live drag keeps disk/socket perfectly aligned
                     penetrationMm={penetrationMm}
+                    fitDepthMm={fitDepthMm}
                     color={finalDiskColor}
                     transparent={transparent}
                     opacity={opacity}

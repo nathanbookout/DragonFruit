@@ -2276,6 +2276,7 @@ export const SupportRenderer = forwardRef<THREE.Group, SupportRendererProps>(({ 
                         normal: cone.normal,
                         surfaceNormal: cone.surfaceNormal,
                         diskLengthOverride: cone.diskLengthOverride,
+                        fitDepthMm: cone.fitDepthMm,
                         profile: cone.profile,
                     });
                 }

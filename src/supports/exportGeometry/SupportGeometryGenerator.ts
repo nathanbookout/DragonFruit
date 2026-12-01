@@ -344,12 +344,14 @@ export class SupportGeometryGenerator {
     const center = getDiskCenter(pos, surfaceNormal, thickness);
     const rotation = getDiskRotation(surfaceNormal);
     const radius = contactDiameterMm / 2;
+    // Sunk at least far enough for the whole footprint to meet the model.
+    const nibDepthMm = Math.max(penetrationMm, coneData.fitDepthMm ?? 0);
     
     // Create the contact disk geometry (cylinder shaft + spherical tip)
     // Shaft: From Surface to Tip Center
-    const shaftGeometry = new THREE.CylinderGeometry(radius, radius, thickness + penetrationMm, 16);
+    const shaftGeometry = new THREE.CylinderGeometry(radius, radius, thickness + nibDepthMm, 16);
     const shaftMesh = new THREE.Mesh(shaftGeometry);
-    shaftMesh.position.set(0, -penetrationMm / 2, 0); // Local origin in group
+    shaftMesh.position.set(0, -nibDepthMm / 2, 0); // Local origin in group
     
     // Round Tip: Centered at the top of the shaft
     const tipGeometry = new THREE.SphereGeometry(radius, 16, 16);
