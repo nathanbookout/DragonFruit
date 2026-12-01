@@ -10,7 +10,7 @@ import { symmetricSiblingTrunkIds } from '../mirroring/supportMirroring';
 import { collectModelMeshes, getPointerClientPosition } from '../SupportPrimitives/ContactDisk/contactDiskDragController';
 import { clearSupportSelection, selectSupportById } from './shared/selection/selectionController';
 import { collectCascade, ownedPrimitives, type EntityRef } from '../supportCascade';
-import { resolveSupportTypeIdOf, SUPPORT_TYPES } from '../supportTypeRegistry';
+import { getSupportTypeDescriptor, resolveSupportTypeIdOf, SUPPORT_TYPES } from '../supportTypeRegistry';
 import type { SupportState, Vec3 } from '../types';
 
 /**
@@ -20,6 +20,12 @@ import type { SupportState, Vec3 } from '../types';
  * the new spot -- routed, rooted and mirrored exactly like a click there. The
  * whole gesture is one undo step. A press that never moves past the drag
  * threshold is left alone, so a plain click still selects the tip.
+ *
+ * Braces on the moved support do not survive: they are spans between two
+ * shafts, and the shaft is routed afresh. They are removed with the lift, the
+ * undo step brings them back, and the notifier says how many went. Anything
+ * else attached -- a branch, leaf or kickstand, each holding a contact of its
+ * own -- still blocks the move, and the notifier says that too.
  */
 
 /** The placement pipeline, registered by the trunk placement hook. */
@@ -36,6 +42,20 @@ export function registerWholeSupportPlacer(next: WholeSupportPlacer): () => void
     placer = next;
     return () => {
         if (placer === next) placer = null;
+    };
+}
+
+/** What a move has to tell the user; the wording belongs to whoever registers. */
+export type WholeSupportMoveNotice =
+    | { kind: 'bracesRemoved'; braces: number }
+    | { kind: 'blockedByAttached' };
+
+let notifier: ((notice: WholeSupportMoveNotice) => void) | null = null;
+
+export function registerWholeSupportMoveNotifier(next: (notice: WholeSupportMoveNotice) => void): () => void {
+    notifier = next;
+    return () => {
+        if (notifier === next) notifier = null;
     };
 }
 
@@ -71,12 +91,18 @@ export function shouldSuppressPlacementAfterWholeSupportMove(): boolean {
     return moveActive || Date.now() < suppressPlacementUntilMs;
 }
 
+const BRACES_KEY = getSupportTypeDescriptor('brace').location.key;
+
 /**
- * Whether removing these trunks would take anything besides the trunks and the
- * primitives they own (their roots): a branch, leaf or brace hosted on one. A
- * move re-places only the trunk, so lifting such a trunk would lose those.
+ * What lifting these trunks takes besides the trunks and the primitives they
+ * own (their roots). A move re-places only the trunk, so the rest is lost.
+ *
+ * - `braces` -- how many braces go. Losing them is accepted: see the module note.
+ * - `blocked` -- something else is attached (a branch, leaf, kickstand...). Its
+ *   knots are not counted on their own: a knot nothing hangs from is only an
+ *   attachment point, and one that hosts something brings that along.
  */
-export function liftWouldDropDependents(state: SupportState, trunkIds: readonly string[]): boolean {
+export function liftLosses(state: SupportState, trunkIds: readonly string[]): { braces: number; blocked: boolean } {
     const seeds: EntityRef[] = trunkIds
         .filter((id) => state.trunks[id])
         .map((id) => ({ collection: 'trunks', id }));
@@ -89,10 +115,15 @@ export function liftWouldDropDependents(state: SupportState, trunkIds: readonly 
             for (const id of ids) kept.add(`${collection}:${id}`);
         }
     }
+    let braces = 0;
+    let blocked = false;
     for (const key of collectCascade(state, seeds)) {
-        if (!kept.has(key)) return true;
+        if (kept.has(key)) continue;
+        const collection = key.slice(0, key.indexOf(':'));
+        if (collection === BRACES_KEY) braces += 1;
+        else if (collection !== 'knots') blocked = true;
     }
-    return false;
+    return { braces, blocked };
 }
 
 /** Supports of any type present in `after` but not in `before`. */
@@ -139,6 +170,8 @@ export function beginWholeSupportMove(options: BeginWholeSupportMoveOptions): bo
     let meshes: THREE.Mesh[] = [];
     // Set once the press becomes a drag and the support is lifted out.
     let before: SupportEditHistorySnapshot | null = null;
+    /** Braces the lift took with it; reported once the move lands. */
+    let removedBraces = 0;
     let finished = false;
     let lastHit: THREE.Intersection | null = null;
     let rafId: number | null = null;
@@ -167,7 +200,12 @@ export function beginWholeSupportMove(options: BeginWholeSupportMoveOptions): bo
 
         const ids = [trunkId, ...symmetricSiblingTrunkIds(trunkId, meshes[0])];
         // Lifting removes with the cascade, and only the trunk is re-placed.
-        if (liftWouldDropDependents(getSnapshot(), ids)) return false;
+        const losses = liftLosses(getSnapshot(), ids);
+        if (losses.blocked) {
+            notifier?.({ kind: 'blockedByAttached' });
+            return false;
+        }
+        removedBraces = losses.braces;
         before = captureSupportEditSnapshot();
         clearSupportSelection();
         // Lifted without history: the gesture records one entry when it lands.
@@ -251,6 +289,7 @@ export function beginWholeSupportMove(options: BeginWholeSupportMoveOptions): bo
         }
 
         pushSupportEditHistory(msg`Move support`, lifted, after);
+        if (removedBraces > 0) notifier?.({ kind: 'bracesRemoved', braces: removedBraces });
 
         // Keep the moved support selected, so it can be nudged again.
         const distanceToHit = (t: (typeof placed)[number]) => (t.contact

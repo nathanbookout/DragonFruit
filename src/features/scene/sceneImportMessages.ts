@@ -252,6 +252,17 @@ export function reportMergeSupportsFailed(translate: Translate): string {
   return translate(msg`Failed to merge supports`);
 }
 
+export function reportSupportMoveRemovedBraces(braceCount: number, translate: Translate): string {
+  return translate(msg`Support moved. ${plural(braceCount, {
+    one: '# brace was removed',
+    other: '# braces were removed',
+  })} — run Auto Brace to rebuild.`);
+}
+
+export function reportSupportMoveBlocked(translate: Translate): string {
+  return translate(msg`This support has other supports attached. Remove them to move it.`);
+}
+
 export function reportScanned(modelName: string, translate: Translate): string {
   return translate(msg`Scanned ${modelName}.`);
 }

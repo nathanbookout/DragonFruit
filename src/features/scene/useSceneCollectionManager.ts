@@ -117,6 +117,8 @@ import {
   reportSceneFilesPartlyImported,
   reportSceneImportFailed,
   reportSplitSupportsFailed,
+  reportSupportMoveBlocked,
+  reportSupportMoveRemovedBraces,
   reportSupportJsonFailed,
   reportSupportJsonImported,
   reportSupportJsonUnsupported,
@@ -179,6 +181,7 @@ import {
   unlinkModelsLabel,
 } from '@/features/scene/sceneHistoryLabels';
 import { registerMeshForAutoBrace, unregisterMeshForAutoBrace } from '@/supports/autoBracing/meshGeometryStore';
+import { registerWholeSupportMoveNotifier } from '@/supports/interaction/wholeSupportMove';
 import { MODEL_EDGE_OVERLAY_ENABLED, buildModelEdgeGeometry, displayGeometryOf } from '@/hooks/useStlGeometry';
 import { MESH_SHADER_TYPES, type MatcapVariant, type MeshShaderType } from '@/features/shaders/mesh';
 import {
@@ -2162,6 +2165,18 @@ export function useSceneCollectionManager(options?: {
       }, durationMs);
     }
   }, []);
+
+  // A whole-support move reports what it cost, or why it refused, through the
+  // same toast: the gesture lives outside React and has no wording of its own.
+  useEffect(() => registerWholeSupportMoveNotifier((notice) => {
+    emitSceneImportReport(
+      notice.kind === 'bracesRemoved'
+        ? reportSupportMoveRemovedBraces(notice.braces, _)
+        : reportSupportMoveBlocked(_),
+      'warning',
+      { durationMs: 6_000 },
+    );
+  }), [_, emitSceneImportReport]);
 
   const clearSceneImportReport = useCallback(() => {
     setSceneImportReport(null);

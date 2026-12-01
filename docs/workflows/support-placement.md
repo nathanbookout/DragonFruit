@@ -32,6 +32,22 @@ with grid mode on and off; reducing the cone length enough to clear the plate
 must restore valid placement.
 
 
+## Moving a placed trunk
+
+Select the trunk, then press and drag its tip — the cone, ball or disk at the
+model end. The trunk follows the pointer as a placement preview and is placed
+afresh where you release, with its symmetry copies, as one undo step. Dragging
+the shaft or root does nothing, and a plain click on the tip selects the tip for
+the tip-only adjust instead.
+
+- **Braces on the trunk are removed.** A brace spans two shafts, and the moved
+  shaft is routed afresh. A toast says how many went; run Auto Brace to rebuild
+  them. Undo brings the trunk and its braces back.
+- **A trunk with a branch, leaf or kickstand attached does not move.** Those
+  hold contacts of their own, so a toast asks you to remove them first.
+- **Only trunks move this way.** A release where nothing can be placed puts the
+  trunk back.
+
 ## Hotkey families (summary)
 
 - **No modifier**: default trunk/root placement.
