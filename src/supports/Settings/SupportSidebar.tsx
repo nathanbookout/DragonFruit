@@ -75,6 +75,7 @@ import {
     resetRaftSessionModificationFlag,
 } from '../Rafts/Crenelated/RaftState';
 import { DEFAULT_RAFT_SETTINGS } from '../Rafts/Crenelated/RaftDefaults';
+import { rememberRaftSettingsChange } from '../Rafts/Crenelated/raftPreferences';
 import type { SidebarPanel } from './sidebarPanels';
 import { resetSupportSettingsScrollForTabChange } from './supportSidebarScroll';
 import { Trans } from '@lingui/react/macro';
@@ -1240,7 +1241,10 @@ export function SupportSidebar({ activeModelId = null }: { activeModelId?: strin
                                             <div className="rounded-md border p-2" style={SECTION_CARD_STYLE}>
                                                 <RaftSettingsCard
                                                     settings={raftSettings}
-                                                    onChange={(partial) => updateRaftSettings(partial)}
+                                                    onChange={(partial) => {
+                                                        updateRaftSettings(partial);
+                                                        rememberRaftSettingsChange(partial);
+                                                    }}
                                                 />
                                             </div>
                                         </>

@@ -20,6 +20,7 @@ This page is the developer-facing source of truth for client-side persistence us
 | Key                           | Medium       | Purpose                                                                  |
 | ----------------------------- | ------------ | ------------------------------------------------------------------------ |
 | `support-settings`            | localStorage | Core support-generation settings (tip/shaft/root/grid/auto-bracing/etc.) |
+| `raft-settings`               | localStorage | Raft settings a new session starts from. Each change made in the Raft tab is merged in as it is made; the Support Studio save button writes the whole live set. A scene's own raft settings (`.voxl`) apply to that scene only and are not written here |
 | `support-presets-v1`          | localStorage | Preset definitions + active preset metadata                              |
 | `support-active-preset-id-v1` | localStorage | Legacy active preset key (redundant with `support-presets-v1`)           |
 | `auto-support-presets-v1`     | localStorage | Auto-support policy presets (the `light`/`medium`/`heavy` built-ins and the user's own) |
