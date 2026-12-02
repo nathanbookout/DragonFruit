@@ -49,7 +49,7 @@ import { registerDeleteHandler } from '@/features/delete/deleteRegistry';
 import { peekUndo } from '@/history/historyStore';
 import { createTypedHistory } from '@/history/typedHistory';
 import type { ModelTransform } from '@/hooks/useModelTransform';
-import { forgetCenteredPositions } from '@/utils/modelBounds';
+import { composeModelMeshMatrix, forgetCenteredPositions } from '@/utils/modelBounds';
 import { releasePrepareMergedSupportsFor } from '@/supports/prepare/mergedSupportCache';
 import { releaseGeometryStorage as releaseGeometryStorageBase } from '@/utils/releaseGeometry';
 import { disposeSpilledSceneSnapshot, hasSpilledSceneSnapshot, modelGeometries, pruneSpilledSceneSnapshots, rehydrateSceneSnapshotPair, spillSceneSnapshotPair, spilledSceneSnapshotBytes } from './sceneSnapshotSpill';
@@ -8863,12 +8863,10 @@ export function useSceneCollectionManager(options?: {
   useEffect(() => {
     const currentIds = new Set(models.map((m) => m.id));
     for (const model of models) {
-      const matrix = new THREE.Matrix4().compose(
-        model.transform.position,
-        quaternionFromGlobalEuler(model.transform.rotation),
-        model.transform.scale,
-      );
-      registerMeshForAutoBrace(model.id, model.geometry.geometry, matrix);
+      // The matrix the model is drawn with, centre offset included: the bare
+      // transform leaves the geometry displaced from the model on screen, and
+      // every ray cast at it (brace clearance, contact fit depth) misses.
+      registerMeshForAutoBrace(model.id, model.geometry.geometry, composeModelMeshMatrix(model.geometry, model.transform));
     }
     return () => {
       for (const id of currentIds) {

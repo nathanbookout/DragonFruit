@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {
   isBoundsDisjointFromVolume,
   isBoundsOutsideVolume,
+  composeModelMeshMatrix,
   computePreciseModelWorldBounds,
   type TransformLike,
 } from '../modelBounds';
@@ -155,4 +156,28 @@ test('moving a model translates its precise bounds rather than changing them', (
   // the orientation's - is what this catches.
   assertBoxEqual(second, first.clone().translate(new THREE.Vector3(-8, 9, -0.5)), 'translated');
   assertBoxEqual(second, oracle(data, to), 'still exact');
+});
+
+test('the mesh matrix places the geometry where the model is drawn', () => {
+  // An import leaves the geometry resting on its minimum on one axis, so its
+  // centre is off the origin. The model is drawn about that centre: the
+  // transform's position is where the centre lands, not where the origin does.
+  const center = new THREE.Vector3(0, 2.4, 0);
+  const transform: TransformLike = {
+    position: new THREE.Vector3(50, -1, 7),
+    rotation: new THREE.Euler(0.39, -0.81, -0.52),
+    scale: new THREE.Vector3(2, 2, 2),
+  };
+  const matrix = composeModelMeshMatrix({ center }, transform);
+
+  const drawnCentre = center.clone().applyMatrix4(matrix);
+  assert.ok(drawnCentre.distanceTo(transform.position) < 1e-9, `centre lands at ${drawnCentre.toArray()}`);
+
+  // A point 1 mm off the centre is carried by the rotation and scale alone.
+  const offset = new THREE.Vector3(1, 0, 0);
+  const expected = offset.clone().multiply(transform.scale)
+    .applyQuaternion(quaternionFromGlobalEuler(transform.rotation))
+    .add(transform.position);
+  const drawn = center.clone().add(offset).applyMatrix4(matrix);
+  assert.ok(drawn.distanceTo(expected) < 1e-9, `offset point lands at ${drawn.toArray()}`);
 });

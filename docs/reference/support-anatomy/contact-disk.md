@@ -42,7 +42,7 @@ The store measures that gap and stamps it on the contact as `fitDepthMm`, and ev
 - Measured by rays cast into the model along the surface normal from two rings of the footprint, the rim and half way in. The deepest gap wins.
 - A ray that finds no surface is ignored. The disk overhangs an edge there, and sinking further would run it down the side of the wall.
 - Capped at the contact radius.
-- Measured when the store writes the entity — a placement, a tip drag, a settings edit, an undo — and only for a contact that write changed. It needs the model's mesh in the mesh geometry store; without one (a scene being loaded, a headless run) the contact keeps the value it has.
+- Measured when the store writes the entity — a placement, a tip drag, a settings edit, an undo — and only for a contact that write changed. It needs the model's mesh in the mesh geometry store, registered with the matrix the model is drawn with (`composeModelMeshMatrix`, centre offset included); without one (a scene being loaded, a headless run) the contact keeps the value it has.
 - Not re-measured when the model is scaled, and a scene saved before this existed carries none. Dragging the tip or re-placing the support measures it.
 
 Implemented in `measureContactFitDepthMm` (`src/supports/SupportPrimitives/ContactDisk/contactFitDepth.ts`) and applied by `fitContactsToModel` in `src/supports/state.ts`.

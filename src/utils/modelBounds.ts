@@ -30,6 +30,7 @@ const MAX_BOUNDS_CACHE_PER_GEOMETRY = 48;
 const QUANTIZE = 1e5;
 
 const matrixScratch = new THREE.Matrix4();
+const centerMatrixScratch = new THREE.Matrix4();
 const quaternionScratch = new THREE.Quaternion();
 const centeredBoxScratch = new THREE.Box3();
 const centerOffsetScratch = new THREE.Vector3();
@@ -111,6 +112,27 @@ export function shouldUsePreciseBoundsForTransform(transform: TransformLike, ang
     && isNearRightAngle(transform.rotation.z);
 
   return !orthogonalRotation;
+}
+
+/**
+ * The matrix that takes a model's geometry to where it is drawn in the scene.
+ *
+ * A model is drawn about the centre of its bounding box: the mesh sits at
+ * `-center` inside the group that carries the transform. An import leaves that
+ * centre off the origin on one axis (the geometry rests on its minimum there),
+ * so the transform alone places the geometry half its size away from the model
+ * on screen. Anything that raycasts a model outside the scene graph needs this
+ * matrix, not the bare transform.
+ */
+export function composeModelMeshMatrix(
+  geometryData: Pick<GeometryLike, 'center'>,
+  transform: TransformLike,
+  out?: THREE.Matrix4,
+): THREE.Matrix4 {
+  const target = out ?? new THREE.Matrix4();
+  const { center } = geometryData;
+  target.compose(transform.position, quaternionScratch.copy(quaternionFromGlobalEuler(transform.rotation)), transform.scale);
+  return target.multiply(centerMatrixScratch.makeTranslation(-center.x, -center.y, -center.z));
 }
 
 export function computeApproxModelWorldBounds(

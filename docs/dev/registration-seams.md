@@ -72,6 +72,12 @@ registerMeshForAutoBrace(modelId, geometry, transform);
 unregisterMeshForAutoBrace(modelId);
 ```
 
+`transform` is the matrix the model is **drawn** with, not its bare transform: a
+model is drawn about its bounding-box centre, so the matrix carries that offset
+(`composeModelMeshMatrix` in `src/utils/modelBounds.ts`). Registered without it,
+the geometry sits displaced from the model and every ray cast at it — brace
+clearance, kickstand placement, contact fit depth — tests the wrong place.
+
 Same seam shape: registration is keyed, unregistration is a `Map.delete`, and
 consumers read the store by id without importing the registering module.
 
