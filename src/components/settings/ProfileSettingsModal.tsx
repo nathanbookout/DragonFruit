@@ -62,9 +62,11 @@ import {
   getDefaultProfileNetworkUiAdapter,
   getRuntimeMaterialPresets,
   getProfileLocalMaterialSettingsAdapter,
+  getProfileMonitoringUiAdapter,
   getProfileNetworkUiAdapter,
   type MaterialPreset,
 } from '@/features/plugins/pluginRegistry';
+import { canCleanUpPrinterJobs, PRINTER_JOB_CLEANUP_OFF } from '@/features/printing/printerJobCleanup';
 import {
   getAvailableOutputFormatOptions,
   getAvailableFormatVersionOptions,
@@ -167,6 +169,8 @@ type ProfileSettingsModalProps = {
   initialTab?: 'printer' | 'material';
   openPrinterLibraryToken?: number;
   openNetworkSettingsToken?: number;
+  /** Bumped to open the active printer's profile settings at its Stored Jobs limits. */
+  openStoredJobsToken?: number;
   openMaterialAntiAliasingToken?: number;
 };
 
@@ -561,6 +565,7 @@ export function ProfileSettingsModal({
   initialTab = 'printer',
   openPrinterLibraryToken = 0,
   openNetworkSettingsToken = 0,
+  openStoredJobsToken = 0,
   openMaterialAntiAliasingToken = 0,
 }: ProfileSettingsModalProps) {
   const logNetworkScanDebug = React.useCallback((scope: string, details: Record<string, unknown>) => {
@@ -1448,6 +1453,10 @@ export function ProfileSettingsModal({
   const remoteMaterialsCacheRef = React.useRef<Map<string, RemoteMaterialsCacheEntry>>(new Map());
   const lastHandledOpenPrinterLibraryTokenRef = React.useRef(0);
   const lastHandledOpenNetworkSettingsTokenRef = React.useRef(0);
+  const lastHandledOpenStoredJobsTokenRef = React.useRef(0);
+  const storedJobsSectionRef = React.useRef<HTMLDivElement | null>(null);
+  /** Set when the printer editor was opened for its Stored Jobs section, until it has been scrolled to. */
+  const scrollToStoredJobsRef = React.useRef(false);
   const lastHandledOpenMaterialAntiAliasingTokenRef = React.useRef(0);
   const materialEditorInitialTabOverrideRef = React.useRef<string | null>(null);
   const wasOpenRef = React.useRef(false);
@@ -1972,6 +1981,15 @@ export function ProfileSettingsModal({
       lastHandledOpenNetworkSettingsTokenRef.current = openNetworkSettingsToken;
     }
 
+    const shouldOpenStoredJobs =
+      initialTab === 'printer'
+      && openStoredJobsToken > 0
+      && openStoredJobsToken > lastHandledOpenStoredJobsTokenRef.current;
+    if (shouldOpenStoredJobs) {
+      lastHandledOpenStoredJobsTokenRef.current = openStoredJobsToken;
+    }
+    scrollToStoredJobsRef.current = shouldOpenStoredJobs;
+
     if (shouldOpenMaterialAntiAliasing) {
       lastHandledOpenMaterialAntiAliasingTokenRef.current = openMaterialAntiAliasingToken;
     }
@@ -1979,7 +1997,7 @@ export function ProfileSettingsModal({
     setSelectedPrinterId(profileState.activePrinterProfileId);
     lastSyncedActivePrinterRef.current = profileState.activePrinterProfileId;
     setIsMaterialEditorOpen(false);
-    setIsEditingPrinter(false);
+    setIsEditingPrinter(shouldOpenStoredJobs);
     setIsNetworkSettingsOpen(shouldOpenNetworkSettings);
     setShowPresetPicker(shouldOpenPrinterLibrary && !shouldOpenNetworkSettings);
     setPresetSearch('');
@@ -2007,11 +2025,19 @@ export function ProfileSettingsModal({
     openMaterialAntiAliasingToken,
     openNetworkSettingsToken,
     openPrinterLibraryToken,
+    openStoredJobsToken,
     profileState.activeMaterialProfileId,
     profileState.activePrinterProfileId,
     profileState,
     presetManufacturers,
   ]);
+
+  // Opened for its Stored Jobs section: bring that into view once the editor is up.
+  React.useEffect(() => {
+    if (!isEditingPrinter || !scrollToStoredJobsRef.current) return;
+    scrollToStoredJobsRef.current = false;
+    storedJobsSectionRef.current?.scrollIntoView({ block: 'center' });
+  }, [isEditingPrinter]);
 
   React.useLayoutEffect(() => {
     if (selectedMaterialPresetBrand.length === 0 && materialPresetBrands.length > 0) {
@@ -6037,6 +6063,44 @@ export function ProfileSettingsModal({
                     )}
                   </div>
                 </div>
+
+                {/* Not a preset field: the limits belong to this user's printer, so an
+                    official profile edits them too. Only for a network mode that can
+                    list and delete jobs. */}
+                {canCleanUpPrinterJobs(getProfileMonitoringUiAdapter(selectedPrinter.networkSupport)) && (
+                  <div ref={storedJobsSectionRef} className="rounded-md border p-3" style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-2)' }}>
+                    <div className="ui-meta font-semibold uppercase tracking-wide mb-2"><Trans>Stored Jobs</Trans></div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                      <LabeledNumberInput
+                        label={_(msg`Delete Jobs Older Than`)}
+                        unit={_(msg`days`)}
+                        helpText={_(msg`Jobs older than this are deleted from the printer after each job you send. 0 switches this limit off.`)}
+                        value={selectedPrinter.network?.jobCleanup?.maxAgeDays ?? 0}
+                        step={1}
+                        precision={0}
+                        min={0}
+                        onChange={(value) => updatePrinterNetworkSettings(selectedPrinter.id, {
+                          jobCleanup: { ...(selectedPrinter.network?.jobCleanup ?? PRINTER_JOB_CLEANUP_OFF), maxAgeDays: value >= 1 ? value : null },
+                        })}
+                      />
+                      <LabeledNumberInput
+                        label={_(msg`Keep At Most`)}
+                        unit={_(msg`jobs`)}
+                        helpText={_(msg`When the printer holds more jobs than this, the oldest are deleted after each job you send. 0 switches this limit off.`)}
+                        value={selectedPrinter.network?.jobCleanup?.maxJobs ?? 0}
+                        step={1}
+                        precision={0}
+                        min={0}
+                        onChange={(value) => updatePrinterNetworkSettings(selectedPrinter.id, {
+                          jobCleanup: { ...(selectedPrinter.network?.jobCleanup ?? PRINTER_JOB_CLEANUP_OFF), maxJobs: value >= 1 ? value : null },
+                        })}
+                      />
+                    </div>
+                    <p className="mt-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                      <Trans>Old jobs are deleted from the printer after each job you send; 0 switches a limit off. The job you just sent and the job the printer is on are always kept. If the printer does not report file dates, a job's age counts from when DragonFruit first saw it there.</Trans>
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="px-3 py-3 border-t flex items-center justify-between gap-2 shrink-0" style={{ borderColor: 'var(--border-subtle)' }}>

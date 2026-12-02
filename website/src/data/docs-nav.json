@@ -472,6 +472,10 @@
               "slug": "dev/resin-estimate"
             },
             {
+              "label": "Printer Job Cleanup",
+              "slug": "dev/printer-job-cleanup"
+            },
+            {
               "label": "Benchmarking",
               "slug": "dev/slicing-engine/benchmarking"
             },

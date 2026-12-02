@@ -203,6 +203,7 @@ import {
   resolvePrintingMonitorAbsoluteUrl,
 } from '@/features/printing/printingMonitorFormat';
 import { usePrintingMonitorManager } from '@/features/printing/usePrintingMonitorManager';
+import { runPrinterJobCleanup } from '@/features/printing/printerJobCleanup';
 import {
   readJsonObject,
   readBooleanField,
@@ -1836,6 +1837,10 @@ export default function Home() {
   const [shouldAutoSliceOnExportEntry, setShouldAutoSliceOnExportEntry] = React.useState(false);
   const [printingSendBusy, setPrintingSendBusy] = React.useState(false);
   const [printingSendStatusText, setPrintingSendStatusText] = React.useState<string | null>(null);
+  /** What the printer's stored-job limits deleted after the last send; shown in the upload dialog. */
+  const [printingJobCleanupNotice, setPrintingJobCleanupNotice] = React.useState<{ removed: number; failed: number } | null>(null);
+  /** Counts sends, so a cleanup that finishes after the next send began does not report into it. */
+  const printingSendCountRef = React.useRef(0);
   const printingSendCancelRequestedRef = React.useRef(false);
   const [printingSendProgress, setPrintingSendProgress] = React.useState(0);
   const [printingSendStageText, setPrintingSendStageText] = React.useState<string | null>(null);
@@ -5033,6 +5038,8 @@ export default function Home() {
     setPrintingUploadDialogOpen(true);
     setPrintingDeviceProcessingStartedAtMs(null);
     setPrintingDeviceProcessingElapsedSec(0);
+    setPrintingJobCleanupNotice(null);
+    const sendCount = ++printingSendCountRef.current;
 
     await withCleanupAsync(async () => {
       const outcome = await attemptAsync(async () => {
@@ -5199,6 +5206,20 @@ export default function Home() {
           setPrintingDeviceProcessingStartedAtMs(null);
           setPrintingUploadTelemetry(null);
           setPrintingSendStatusText(formatImportComplete(_, resolvedPlateId));
+          // The printer's stored-job limits, now that the new job is safely on it.
+          // Not awaited: the dialog is already ready to print.
+          void runPrinterJobCleanup({
+            adapter: printingMonitoringAdapter,
+            host,
+            port,
+            settings: activePrinterProfile.network?.jobCleanup,
+            justSent: pathBase,
+          }).then((result) => {
+            if (result.removed.length === 0 && result.failed.length === 0) return;
+            console.info('[printer-job-cleanup]', result);
+            if (printingSendCountRef.current !== sendCount) return;
+            setPrintingJobCleanupNotice({ removed: result.removed.length, failed: result.failed.length });
+          });
         } else {
           setPrintingSendProgress(1);
           setPrintingUploadDisplayProgress(1);
@@ -11286,6 +11307,7 @@ export default function Home() {
         printingReadyPlateId={printingReadyPlateId}
         printingSendBusy={printingSendBusy}
         printingSendStatusText={printingSendStatusText}
+        printingJobCleanupNotice={printingJobCleanupNotice}
         printingUploadDialogOpen={printingUploadDialogOpen}
         printingUploadDialogStage={printingUploadDialogStage}
         printingUploadTelemetry={printingUploadTelemetry}

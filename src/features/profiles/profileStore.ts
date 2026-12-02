@@ -19,6 +19,11 @@ import {
     normalizeWebcamRotationDeg,
     DEFAULT_WEBCAM_ROTATION_DEG,
 } from '@/features/profiles/outputFormatUtils';
+import {
+    isPrinterJobCleanupEnabled,
+    sanitizePrinterJobCleanupSettings,
+    type PrinterJobCleanupSettings,
+} from '@/features/printing/printerJobCleanup';
 import { hasWindow } from '@/utils/dom';
 
 export type PrinterOutputFormat = string;
@@ -27,6 +32,8 @@ export type PrinterNetworkSupport = string;
 export type PrinterNetworkSettings = {
     discoveryEnabled: boolean;
     ipAddress: string;
+    /** Limits on the jobs stored on the printer, applied after each send. Absent when both are off. */
+    jobCleanup?: PrinterJobCleanupSettings;
 };
 
 export type PrinterNetworkConnectionState = {
@@ -949,9 +956,12 @@ function sanitizePrinterNetworkSettings(input: unknown): PrinterNetworkSettings 
         ? (input as any).ipAddress.trim()
         : DEFAULT_PRINTER_NETWORK_SETTINGS.ipAddress;
 
+    const jobCleanup = sanitizePrinterJobCleanupSettings((input as any)?.jobCleanup);
+
     return {
         discoveryEnabled,
         ipAddress,
+        ...(isPrinterJobCleanupEnabled(jobCleanup) ? { jobCleanup } : {}),
     };
 }
 
@@ -2280,6 +2290,8 @@ export function updatePrinterNetworkSettings(id: string, updates: Partial<Printe
         if (
             next.discoveryEnabled === current.discoveryEnabled
             && next.ipAddress === current.ipAddress
+            && next.jobCleanup?.maxAgeDays === current.jobCleanup?.maxAgeDays
+            && next.jobCleanup?.maxJobs === current.jobCleanup?.maxJobs
         ) {
             return profile;
         }

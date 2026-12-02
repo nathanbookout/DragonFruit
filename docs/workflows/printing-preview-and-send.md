@@ -39,6 +39,33 @@ Available actions depend on slice intent and connected integrations:
 
 If file intent was used, DragonFruit can reveal the saved file location in desktop runtime.
 
+## Keeping the printer's job list short
+
+A printer keeps every job sent to it. Two limits, set per printer profile, clear
+old ones for you: open the printer profile's settings (the edit button on the
+printer in the profile window) and fill in **Stored Jobs**, below **Output**.
+
+- **Delete jobs older than _N_ days.**
+- **Keep at most _N_ jobs.** The oldest go first.
+
+Set a field to 0 to switch that limit off; with both at 0 nothing is ever
+deleted. The limits are applied each time a job finishes uploading to that
+printer. When that deletes anything, the upload dialog says how many jobs went,
+with a **Manage stored jobs** link that opens these settings; closing them
+brings the upload dialog back.
+
+- **Never deleted:** the job you just sent, and the job the printer reports as
+  its current one. They still count toward the "at most" limit.
+- **How age is counted:** from the date the printer reports for the file. Some
+  printers (SDCP: Elegoo and others) report no date, so for those a job's age
+  counts from when DragonFruit first saw it on the printer or sent it there. Jobs
+  already on such a printer when you switch the limits on all count as new that
+  day, and the "at most" limit removes them in the order the printer lists them.
+- **If the printer cannot be reached** for its status or job list, nothing is
+  deleted that time.
+- Only network modes that can list and delete jobs show the **Stored Jobs**
+  section. It can be edited on an official profile too.
+
 ## Practical checks
 
 - Verify key support-heavy layers before sending.

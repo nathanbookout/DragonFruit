@@ -20,7 +20,8 @@ import {
   formatPrintingMonitorAreaMm2,
   normalizePrintingMonitorWebcamAspectRatio,
 } from '@/features/printing/printingMonitorFormat';
-import { openProfileSettingsModal } from '@/components/settings/profileModalEvents';
+import { openProfileSettingsModal, PROFILE_SETTINGS_MODAL_OPEN_CHANGE_EVENT } from '@/components/settings/profileModalEvents';
+import { PrinterJobCleanupNotice } from '@/features/printing/components/PrinterJobCleanupNotice';
 import {
   selectPrinterNetworkDevice,
   upsertPrinterNetworkDevice,
@@ -62,6 +63,8 @@ export type PrintingModalsProps = {
   printingReadyPlateId: number | null;
   printingSendBusy: boolean;
   printingSendStatusText: string | null;
+  /** What the printer's stored-job limits deleted after the last send, if anything. */
+  printingJobCleanupNotice: { removed: number; failed: number } | null;
   printingUploadDialogOpen: boolean;
   printingUploadDialogStage: "uploading" | "processing" | "started" | "ready" | "failed" | "starting";
   printingUploadTelemetry: { speed: string; remaining: string; transferred: string; } | null;
@@ -157,6 +160,7 @@ export function PrintingModals({
   printingReadyPlateId,
   printingSendBusy,
   printingSendStatusText,
+  printingJobCleanupNotice,
   printingUploadDialogOpen,
   printingUploadDialogStage,
   printingUploadTelemetry,
@@ -330,13 +334,25 @@ export function PrintingModals({
     setPrintingTargetPickerMode('post-slice');
   }, [isPreSliceTargetPicker, preSliceTargetPickerResolverRef, setPrintingTargetPickerMode, setPrintingTargetPickerOpen]);
 
+  // The upload dialog steps aside while the settings it linked to are open, and
+  // comes back when they close, so "Start Print" is still there afterwards.
+  const [uploadDialogHiddenForSettings, setUploadDialogHiddenForSettings] = React.useState(false);
+  React.useEffect(() => {
+    if (!uploadDialogHiddenForSettings) return;
+    const handleSettingsOpenChange = (event: Event) => {
+      if ((event as CustomEvent<{ isOpen: boolean }>).detail?.isOpen === false) setUploadDialogHiddenForSettings(false);
+    };
+    window.addEventListener(PROFILE_SETTINGS_MODAL_OPEN_CHANGE_EVENT, handleSettingsOpenChange);
+    return () => window.removeEventListener(PROFILE_SETTINGS_MODAL_OPEN_CHANGE_EVENT, handleSettingsOpenChange);
+  }, [uploadDialogHiddenForSettings]);
+
   // Escape closes the top-most of these dialogs; the upload dialog only while
   // its Close button is available, and never while a send is in flight.
   useEscapeToClose(Boolean(printingMonitorPendingConfirmation), () => setPrintingMonitorPendingConfirmation(null));
   useEscapeToClose(preSlicePrintConfirmOpen, cancelPreSlicePrintConfirm);
   useEscapeToClose(printingTargetPickerOpen, printingSendBusy ? undefined : cancelPrintingTargetPicker);
   useEscapeToClose(
-    printingUploadDialogOpen,
+    printingUploadDialogOpen && !uploadDialogHiddenForSettings,
     (printingUploadDialogStage === 'failed' || printingUploadDialogStage === 'started' || printingUploadDialogStage === 'ready')
       && !printingSendBusy
       && !printingPrintNowBusy
@@ -832,7 +848,7 @@ export function PrintingModals({
         </div>
       )}
 
-      {printingUploadDialogOpen && (
+      {printingUploadDialogOpen && !uploadDialogHiddenForSettings && (
         <div className="absolute inset-0 z-[121] flex items-center justify-center bg-black/55 backdrop-blur-sm px-4">
           <div
             className="w-full max-w-xl overflow-hidden rounded-xl border shadow-2xl"
@@ -885,6 +901,17 @@ export function PrintingModals({
               <div className="text-xs min-h-[18px]" style={{ color: 'var(--text-muted)' }}>
                 {printingSendStatusText ?? _(msg`Preparing upload pipeline…`)}
               </div>
+
+              {printingJobCleanupNotice && (
+                <PrinterJobCleanupNotice
+                  removed={printingJobCleanupNotice.removed}
+                  failed={printingJobCleanupNotice.failed}
+                  onManage={() => {
+                    setUploadDialogHiddenForSettings(true);
+                    openProfileSettingsModal('printer', { openStoredJobs: true });
+                  }}
+                />
+              )}
 
               {printingUploadDialogStage === 'started' && (
                 <div className="rounded-md border px-3 py-2 text-[11px]" style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-1)', color: 'var(--text-muted)' }}>

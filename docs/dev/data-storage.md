@@ -68,6 +68,7 @@ pointer turns into a trash can there, from the `body.preset-drag-delete` rule in
 | `dragonfruit-profiles`                           | localStorage                  | Deprecated legacy profile key (fallback read path) |
 | `dragonfruit.material.activeByPrinterProfile.v1` | localStorage + sessionStorage | Active material selection per printer profile      |
 | `dragonfruit-plugins-v1`                         | localStorage                  | Installed plugin registry + trust/install metadata |
+| `printer-job-first-seen`                         | localStorage                  | When each job on a printer was first seen, per printer (`<pluginId>:<host>`). The age source for the stored-job limits on printers that report no file dates; see [Printer job cleanup](./printer-job-cleanup.md) |
 
 `MaterialProfile.antiAliasingSettings.supportTipShrinkPercent` lives inside the existing `dragonfruit-profiles-v1` material envelope, not a new key. `src/features/profiles/profileStore.ts` defaults missing values to `10` and clamps whole percentages to `0`–`90`; `src/components/settings/profileFormAtoms.tsx` exposes the full-width Support Adjustments card in Material → Anti-Aliasing even with Custom Settings and Override Auto off. To set 25% for an editable material:
 

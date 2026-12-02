@@ -11,16 +11,19 @@ export type ProfileSettingsTab = 'printer' | 'material';
 export type OpenProfileSettingsModalOptions = {
   openPrinterLibrary?: boolean;
   openNetworkSettings?: boolean;
+  /** Open the active printer's profile settings, scrolled to its Stored Jobs limits. */
+  openStoredJobs?: boolean;
   openMaterialAntiAliasing?: boolean;
 };
 
 export function openProfileSettingsModal(tab: ProfileSettingsTab, options?: OpenProfileSettingsModalOptions): void {
   if (typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent<{ tab: ProfileSettingsTab; openPrinterLibrary?: boolean; openNetworkSettings?: boolean; openMaterialAntiAliasing?: boolean }>(OPEN_PROFILE_SETTINGS_MODAL_EVENT, {
+  window.dispatchEvent(new CustomEvent<{ tab: ProfileSettingsTab; openPrinterLibrary?: boolean; openNetworkSettings?: boolean; openStoredJobs?: boolean; openMaterialAntiAliasing?: boolean }>(OPEN_PROFILE_SETTINGS_MODAL_EVENT, {
     detail: {
       tab,
       openPrinterLibrary: options?.openPrinterLibrary === true,
       openNetworkSettings: options?.openNetworkSettings === true,
+      openStoredJobs: options?.openStoredJobs === true,
       openMaterialAntiAliasing: options?.openMaterialAntiAliasing === true,
     },
   }));
