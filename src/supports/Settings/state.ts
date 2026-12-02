@@ -199,6 +199,26 @@ export function getAutoSupportSettings() {
     return currentSettings.autoSupport;
 }
 
+/**
+ * Runs `fn` with `settings` standing in for the user's own, then puts those
+ * back. Placement reads its sizes from this store wherever it needs them, so
+ * this is how a caller places with settings that are not the current ones (a
+ * moved support keeps its own).
+ *
+ * Nothing is notified and nothing is saved: subscribers never see the stand-in.
+ * It covers only what `fn` reads before it returns, and a settings write made
+ * inside `fn` is discarded with it.
+ */
+export function withSettingsOverride<T>(settings: SupportSettings, fn: () => T): T {
+    const own = currentSettings;
+    currentSettings = settings;
+    try {
+        return fn();
+    } finally {
+        currentSettings = own;
+    }
+}
+
 // --- Setters ---
 
 export function setSettings(settings: SupportSettings): void {

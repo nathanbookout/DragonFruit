@@ -40,6 +40,8 @@ afresh where you release, with its symmetry copies, as one undo step. Dragging
 the shaft or root does nothing, and a plain click on the tip selects the tip for
 the tip-only adjust instead.
 
+- **The trunk keeps its own settings.** It is placed with the tip, shaft, root
+  and flare sizes it had, not the ones currently set for new supports.
 - **Braces on the trunk are removed.** A brace spans two shafts, and the moved
   shaft is routed afresh. A toast says how many went; run Auto Brace to rebuild
   them. Undo brings the trunk and its braces back.

@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { msg } from '@lingui/core/macro';
 import { setPickRayFromCamera } from '@/components/scene/camera/pickRay';
 import { getClipBounds } from '@/components/scene/SceneCanvas/clipBoundsStore';
-import { getSnapshot, removeSupportEntities, setHoveredState, setSnapshot } from '../state';
+import { getSettings, withSettingsOverride } from '../Settings/state';
+import type { SupportSettings } from '../Settings/types';
+import { getSnapshot, getSupportSettingsForTarget, removeSupportEntities, setHoveredState, setSnapshot } from '../state';
 import { setSceneHoveredSupportId } from './shared/hover/sceneHoverStore';
 import { captureSupportEditSnapshot, pushSupportEditHistory, type SupportEditHistorySnapshot } from '../history/supportEditHistory';
 import { withSupportHistorySuppressed } from '../history/supportHistory';
@@ -17,9 +19,11 @@ import type { SupportState, Vec3 } from '../types';
  * Moving a whole support: press on the tip of a selected trunk and drag. The
  * support (and its symmetry copies) is lifted out of the scene, the normal
  * placement preview follows the pointer, and on release it is placed afresh at
- * the new spot -- routed, rooted and mirrored exactly like a click there. The
- * whole gesture is one undo step. A press that never moves past the drag
- * threshold is left alone, so a plain click still selects the tip.
+ * the new spot -- routed, rooted and mirrored exactly like a click there, but
+ * with the support's own settings (tip, shaft, root, flare) rather than the
+ * ones a new support would get. The whole gesture is one undo step. A press
+ * that never moves past the drag threshold is left alone, so a plain click
+ * still selects the tip.
  *
  * Braces on the moved support do not survive: they are spans between two
  * shafts, and the shaft is routed afresh. They are removed with the lift, the
@@ -172,6 +176,9 @@ export function beginWholeSupportMove(options: BeginWholeSupportMoveOptions): bo
     let before: SupportEditHistorySnapshot | null = null;
     /** Braces the lift took with it; reported once the move lands. */
     let removedBraces = 0;
+    /** The lifted support's own settings: what it is previewed and placed with. */
+    let ownSettings: SupportSettings | null = null;
+    const withOwnSettings = (fn: () => void) => (ownSettings ? withSettingsOverride(ownSettings, fn) : fn());
     let finished = false;
     let lastHit: THREE.Intersection | null = null;
     let rafId: number | null = null;
@@ -206,6 +213,9 @@ export function beginWholeSupportMove(options: BeginWholeSupportMoveOptions): bo
             return false;
         }
         removedBraces = losses.braces;
+        // Read before the lift removes it. The current settings fill in what a
+        // support does not carry (grid, symmetry, routing).
+        ownSettings = getSupportSettingsForTarget({ kind: 'trunk', id: trunkId }, getSettings());
         before = captureSupportEditSnapshot();
         clearSupportSelection();
         // Lifted without history: the gesture records one entry when it lands.
@@ -238,7 +248,7 @@ export function beginWholeSupportMove(options: BeginWholeSupportMoveOptions): bo
             pendingEvent = null;
             if (!hit) return;
             lastHit = hit;
-            activePlacer.preview(hit);
+            withOwnSettings(() => activePlacer.preview(hit));
         });
     };
 
@@ -278,7 +288,7 @@ export function beginWholeSupportMove(options: BeginWholeSupportMoveOptions): bo
             return;
         }
 
-        withSupportHistorySuppressed(() => activePlacer.place(hit));
+        withOwnSettings(() => withSupportHistorySuppressed(() => activePlacer.place(hit)));
         const after = captureSupportEditSnapshot();
         // A click there may place a branch, leaf or stick rather than a trunk.
         const placed = newlyPlacedSupports(lifted.support, after.support);
