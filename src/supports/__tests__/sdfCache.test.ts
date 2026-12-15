@@ -5,6 +5,7 @@ import * as THREE from 'three';
 
 import { initializeBVH, accelerateGeometry } from '../../utils/bvh';
 import { SDFCache } from '../PlacementLogic/Pathfinding/SDFCache';
+import { getOrCreateSDFCache } from '../PlacementLogic/Pathfinding/SDFCachePool';
 import { ColumnClearanceMap } from '../PlacementLogic/Pathfinding/ColumnClearanceMap';
 
 function makeSphereMesh(): THREE.Mesh {
@@ -225,4 +226,49 @@ test('tryUseColumnMap never builds one, enableColumnMap still does', () => {
 
     // Once built, the same clearance is activated rather than rebuilt.
     assert.equal(sdf.tryUseColumnMap(1.2, 0.2), true);
+});
+
+function makeBoxMesh(sizeMm: number): THREE.Mesh {
+    initializeBVH();
+    const geometry = new THREE.BoxGeometry(sizeMm, sizeMm, sizeMm);
+    accelerateGeometry(geometry);
+    const mesh = new THREE.Mesh(geometry);
+    mesh.updateMatrixWorld(true);
+    return mesh;
+}
+
+test('the pool keeps one field for an unchanged mesh, across moves', () => {
+    const mesh = makeBoxMesh(10);
+    const sdf = getOrCreateSDFCache(mesh);
+    mesh.position.set(0, 0, 3);
+    mesh.updateMatrixWorld(true);
+    assert.equal(getOrCreateSDFCache(mesh), sdf);
+});
+
+test('the pool rebuilds the field when the node is given another mesh', () => {
+    const mesh = makeBoxMesh(10);
+    assert.ok(Math.abs(getOrCreateSDFCache(mesh).exactSignedDistanceAt(12, 0, 0) - 7) < 1e-3);
+
+    mesh.geometry = makeBoxMesh(20).geometry;
+    assert.ok(Math.abs(getOrCreateSDFCache(mesh).exactSignedDistanceAt(12, 0, 0) - 2) < 1e-3);
+});
+
+test('the pool rebuilds the field when the mesh is edited in place', () => {
+    const mesh = makeBoxMesh(10);
+    assert.ok(Math.abs(getOrCreateSDFCache(mesh).distanceAt(12, 0, 0) - 7) < 1e-3);
+
+    // What smoothing does: move the vertices, flag them, refit the same BVH.
+    const position = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    (position.array as Float32Array).forEach((value, i, array) => { array[i] = value * 2; });
+    position.needsUpdate = true;
+    mesh.geometry.computeBoundingBox();
+    mesh.geometry.boundsTree!.refit();
+    assert.ok(Math.abs(getOrCreateSDFCache(mesh).distanceAt(12, 0, 0) - 2) < 1e-3);
+});
+
+test('the pool builds a missing BVH: a replaced mesh gets its own only once the app is idle', () => {
+    const mesh = makeBoxMesh(10);
+    getOrCreateSDFCache(mesh);
+    mesh.geometry = new THREE.BoxGeometry(20, 20, 20);
+    assert.ok(Math.abs(getOrCreateSDFCache(mesh).exactSignedDistanceAt(12, 0, 0) - 2) < 1e-3);
 });

@@ -60,6 +60,11 @@ function cellKey(qx: number, qy: number, qz: number): number {
     return (ux * 0x8000 + uy) * 0x8000 + uz;
 }
 
+/** Bumped by every `needsUpdate` on the vertices. */
+function positionVersionOf(geometry: THREE.BufferGeometry): number {
+    return (geometry.getAttribute('position') as THREE.BufferAttribute).version;
+}
+
 // ---------- Matrix drift notifications ----------
 
 type SDFMatrixDriftListener = (meshUuid: string) => void;
@@ -119,6 +124,7 @@ export class SDFCache {
     private readonly geometry: THREE.BufferGeometry;
     /** BVH instance from three-mesh-bvh (geometry.boundsTree) */
     private readonly bvh: MeshBVHLike;
+    private readonly positionVersion: number;
     private inverseMatrix = new THREE.Matrix4();
     private readonly worldBounds = new THREE.Box3();
     private worldScale = 1;
@@ -196,6 +202,7 @@ export class SDFCache {
             throw new Error('SDFCache: mesh geometry has no boundsTree (BVH). Ensure BVH is computed before constructing the cache.');
         }
         this.bvh = bvh;
+        this.positionVersion = positionVersionOf(this.geometry);
 
         this._snapshotMatrix();
     }
@@ -387,6 +394,17 @@ export class SDFCache {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Whether the model still has the mesh this field measures. A repair or a
+     * hollow gives the node another geometry; smoothing moves the vertices of
+     * the same one. Neither shows in the matrix, so `refreshMatrix` misses both.
+     */
+    isCurrent(): boolean {
+        return modelGeometryOf(this.mesh) === this.geometry
+            && (this.geometry as THREE.BufferGeometry & { boundsTree?: MeshBVHLike }).boundsTree === this.bvh
+            && positionVersionOf(this.geometry) === this.positionVersion;
     }
 
     // ---- Public API ----

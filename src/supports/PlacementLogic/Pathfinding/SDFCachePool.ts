@@ -12,6 +12,8 @@
  */
 
 import * as THREE from 'three';
+import { accelerateGeometry } from '@/utils/bvh';
+import { modelGeometryOf } from '../../autoSupport/meshStore';
 import { SDFCache } from './SDFCache';
 
 const sdfCachePool = new Map<string, SDFCache>();
@@ -24,10 +26,14 @@ const sdfCachePool = new Map<string, SDFCache>();
  */
 export const SDF_DEFAULT_CELL_SIZE_MM = 0.5;
 
-/** The cached distance field for a mesh, built on first use. */
+/** The cached distance field for a mesh, built on first use and again when the model's mesh changes. */
 export function getOrCreateSDFCache(mesh: THREE.Mesh): SDFCache {
     const existing = sdfCachePool.get(mesh.uuid);
-    if (existing) return existing;
+    if (existing?.isCurrent()) return existing;
+
+    // A replaced mesh gets its BVH when the app is idle, which a hover can beat.
+    const geometry = modelGeometryOf(mesh);
+    if (!geometry.boundsTree) accelerateGeometry(geometry);
 
     const cache = new SDFCache(mesh, { cellSize: SDF_DEFAULT_CELL_SIZE_MM });
     sdfCachePool.set(mesh.uuid, cache);
