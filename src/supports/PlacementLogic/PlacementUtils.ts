@@ -99,7 +99,8 @@ export function findClosestMeshToPoint(point: { x: number; y: number; z: number 
         if (!(candidate instanceof THREE.Mesh) || !candidate.geometry) continue;
 
         let distance = Number.POSITIVE_INFINITY;
-        const boundsTree = (candidate.geometry as THREE.BufferGeometry & {
+        const geometry = modelGeometryOf(candidate);
+        const boundsTree = (geometry as THREE.BufferGeometry & {
             boundsTree?: { closestPointToPoint?: (point: THREE.Vector3, target: object) => { distance: number } | null };
         }).boundsTree;
         if (boundsTree?.closestPointToPoint) {
@@ -109,11 +110,11 @@ export function findClosestMeshToPoint(point: { x: number; y: number; z: number 
                 distance = result.distance;
             }
         } else {
-            if (!candidate.geometry.boundingBox) {
-                candidate.geometry.computeBoundingBox();
+            if (!geometry.boundingBox) {
+                geometry.computeBoundingBox();
             }
-            if (candidate.geometry.boundingBox) {
-                bbox.copy(candidate.geometry.boundingBox).applyMatrix4(candidate.matrixWorld);
+            if (geometry.boundingBox) {
+                bbox.copy(geometry.boundingBox).applyMatrix4(candidate.matrixWorld);
                 bbox.clampPoint(worldPoint, bboxPoint);
                 distance = bboxPoint.distanceTo(worldPoint);
             }

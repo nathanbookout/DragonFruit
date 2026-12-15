@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Vec3 } from '../types';
+import { modelGeometryOf } from '../autoSupport/meshStore';
 import { checkShaftCollision } from './CollisionUtils';
 import { SDFCache } from './Pathfinding/SDFCache';
 import { getOrCreateSDFCache } from './Pathfinding/SDFCachePool';
@@ -27,7 +28,7 @@ export interface CollisionFrustumProfile {
 }
 
 function getOrCreateCollisionSdf(mesh: THREE.Mesh): SDFCache | null {
-    const geometry = mesh.geometry as any;
+    const geometry = modelGeometryOf(mesh) as any;
     if (!geometry?.boundsTree) {
         return null;
     }

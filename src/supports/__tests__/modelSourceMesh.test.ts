@@ -10,7 +10,13 @@ import {
   setModelNodeGeometries,
 } from '../autoSupport/meshStore';
 import { serializeModelMesh } from '../autoSupport/autoPlace.worker.shared';
-import { calculateSmoothedNormal } from '../PlacementLogic/PlacementUtils';
+import { calculateSmoothedNormal, findClosestMeshToPoint } from '../PlacementLogic/PlacementUtils';
+import { SDFCache } from '../PlacementLogic/Pathfinding/SDFCache';
+import { ColumnClearanceMap } from '../PlacementLogic/Pathfinding/ColumnClearanceMap';
+import { isShaftBlocked } from '../PlacementLogic/CollisionAvoidance';
+import { calculateSmartPlacementV3 } from '../PlacementLogicV3/SmartPlacementV3';
+import { createDefaultSettings } from '../Settings/types';
+import { accelerateGeometry, initializeBVH } from '@/utils/bvh';
 
 /**
  * A model node draws a refined display mesh, but its islands, blockers and every
@@ -103,4 +109,77 @@ test('the model and cavity geometries resolve beside the node, not through its u
   setModelNodeGeometries(node, null);
   assert.equal(modelGeometryOf(node), node.geometry, 'cleared: the drawn mesh is the model mesh');
   assert.equal(modelCavityGeometryOf(node), null);
+});
+
+/** A box floating over the plate that draws a finer display mesh, which carries no BVH. */
+function refinedBoxNode(): THREE.Mesh {
+  initializeBVH();
+  const own = new THREE.BoxGeometry(10, 10, 10);
+  accelerateGeometry(own);
+  const node = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10, 4, 4, 4));
+  node.userData = { modelId: MODEL };
+  setModelNodeGeometries(node, { raycast: own });
+  node.position.set(0, 0, 20);
+  node.updateMatrixWorld(true);
+  return node;
+}
+
+test('a trunk routes under a model that draws a display mesh', () => {
+  const { tip, roots } = createDefaultSettings();
+  const result = calculateSmartPlacementV3({
+    tipPos: { x: 0, y: 0, z: 15 },
+    tipNormal: { x: 0, y: 0, z: -1 },
+    tipProfile: {
+      type: 'disk',
+      contactDiameterMm: tip.contactDiameterMm,
+      bodyDiameterMm: tip.bodyDiameterMm,
+      lengthMm: tip.lengthMm,
+      penetrationMm: tip.penetrationMm,
+      diskThicknessMm: 0.1,
+      maxStandoffMm: 1.5,
+      standoffAngleThreshold: Math.PI / 4,
+    },
+    rootsTopZ: roots.diskHeightMm + roots.coneHeightMm,
+    mesh: refinedBoxNode(),
+    modelId: MODEL,
+  });
+  assert.equal(result.error, undefined);
+});
+
+test('the distance field signs against the model mesh, not the display mesh', () => {
+  const sdf = new SDFCache(refinedBoxNode());
+  // One query per box face, inside and outside: a face index read against the
+  // display mesh's triangles would take another face's normal.
+  for (const axis of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+    const at = (d: number) => sdf.exactSignedDistanceAt(axis[0] * d, axis[1] * d, 20 + axis[2] * d);
+    assert.ok(Math.abs(at(6) - 1) < 1e-3, `outside ${axis}: ${at(6)}`);
+    assert.ok(Math.abs(at(4) + 1) < 1e-3, `inside ${axis}: ${at(4)}`);
+  }
+});
+
+test('the column map is built from the model mesh', () => {
+  const map = ColumnClearanceMap.build(refinedBoxNode(), 1, 0.2);
+  assert.equal(map?.stats.vertexCount, 24);
+});
+
+test('a shaft buried in a model that draws a display mesh is blocked', () => {
+  // It crosses no face, so only the distance field can tell it is inside.
+  assert.equal(isShaftBlocked({ x: 0, y: 0, z: 18 }, { x: 0, y: 0, z: 22 }, 0.5, refinedBoxNode()), true);
+});
+
+test('the closest model is measured to its surface, not to the box around its display mesh', () => {
+  const ring = new THREE.TorusGeometry(10, 1, 8, 32);
+  initializeBVH();
+  accelerateGeometry(ring);
+  const ringNode = new THREE.Mesh(new THREE.TorusGeometry(10, 1, 16, 64));
+  setModelNodeGeometries(ringNode, { raycast: ring });
+  ringNode.updateMatrixWorld(true);
+
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  accelerateGeometry(box);
+  const inside = new THREE.Mesh(box);
+  inside.updateMatrixWorld(true);
+
+  // In the ring's bounding box, but next to the small box in its hole.
+  assert.equal(findClosestMeshToPoint({ x: 1, y: 0, z: 0 }, [ringNode, inside]), inside);
 });

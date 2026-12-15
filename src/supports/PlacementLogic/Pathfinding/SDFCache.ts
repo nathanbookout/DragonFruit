@@ -18,6 +18,7 @@
 
 import * as THREE from 'three';
 import { quantizeToCell } from '@/utils/math';
+import { modelGeometryOf } from '../../autoSupport/meshStore';
 import { ColumnClearanceMap } from './ColumnClearanceMap';
 
 // ---------- Types ----------
@@ -114,6 +115,8 @@ export class SDFCache {
     readonly cellSize: number;
 
     private readonly mesh: THREE.Mesh;
+    /** The model's own mesh, which the BVH indexes; the node may draw a display mesh instead. */
+    private readonly geometry: THREE.BufferGeometry;
     /** BVH instance from three-mesh-bvh (geometry.boundsTree) */
     private readonly bvh: MeshBVHLike;
     private inverseMatrix = new THREE.Matrix4();
@@ -186,8 +189,9 @@ export class SDFCache {
         this.cellSize = opts?.cellSize ?? 0.5;
         this.mesh = mesh;
 
-        const geom = mesh.geometry as THREE.BufferGeometry & { boundsTree?: MeshBVHLike };
-        const bvh = geom.boundsTree;
+        this.geometry = modelGeometryOf(mesh);
+
+        const bvh = (this.geometry as THREE.BufferGeometry & { boundsTree?: MeshBVHLike }).boundsTree;
         if (!bvh) {
             throw new Error('SDFCache: mesh geometry has no boundsTree (BVH). Ensure BVH is computed before constructing the cache.');
         }
@@ -350,7 +354,7 @@ export class SDFCache {
         this.mesh.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), scale);
         this.worldScale = (scale.x + scale.y + scale.z) / 3;
 
-        const geom = this.mesh.geometry;
+        const geom = this.geometry;
         if (!geom.boundingBox) {
             geom.computeBoundingBox();
         }
@@ -708,7 +712,7 @@ export class SDFCache {
     private _faceNormalsFor(): Float32Array {
         if (this._faceNormals) return this._faceNormals;
 
-        const geom = this.mesh.geometry;
+        const geom = this.geometry;
         const posAttr = geom.getAttribute('position');
         const idx = geom.index;
         const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(posAttr.count / 3);

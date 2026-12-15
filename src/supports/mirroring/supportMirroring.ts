@@ -5,6 +5,7 @@ import {
   getSnapshot,
   setTrunkEditObserver,
 } from '@/supports/state';
+import { modelGeometryOf } from '@/supports/autoSupport/meshStore';
 import { updateSupportEntity } from '@/supports/supportTypeRegistry';
 import { getSupportSymmetrySettings } from '@/supports/Settings/state';
 import { v4 as generateUuid } from 'uuid';
@@ -120,8 +121,9 @@ function symmetryFrame(surface: ModelSurface, settings: SymmetrySettings): THREE
 }
 
 function modelLocalFrame(mesh: THREE.Mesh): THREE.Matrix4 {
-  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-  const localCenter = mesh.geometry.boundingBox?.getCenter(new THREE.Vector3()) ?? new THREE.Vector3();
+  const geometry = modelGeometryOf(mesh);
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const localCenter = geometry.boundingBox?.getCenter(new THREE.Vector3()) ?? new THREE.Vector3();
   const worldCenter = localCenter.applyMatrix4(mesh.matrixWorld);
   const worldOrientation = new THREE.Quaternion();
   mesh.matrixWorld.decompose(new THREE.Vector3(), worldOrientation, new THREE.Vector3());
@@ -129,7 +131,7 @@ function modelLocalFrame(mesh: THREE.Mesh): THREE.Matrix4 {
 }
 
 function meshSurfaceDistance(mesh: THREE.Mesh, worldPoint: Vec3): number {
-  const boundsTree = (mesh.geometry as { boundsTree?: {
+  const boundsTree = (modelGeometryOf(mesh) as { boundsTree?: {
     closestPointToPoint: (
       point: THREE.Vector3,
       target: { point: THREE.Vector3; distance: number },

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { modelGeometryOf } from '../../autoSupport/meshStore';
 
 /**
  * Column clearance map: one scalar per XY cell - the lowest Z that a ball of
@@ -135,7 +136,7 @@ export class ColumnClearanceMap {
      */
     static build(mesh: THREE.Mesh, clearanceMm: number, cellMm: number): ColumnClearanceMap | null {
         const t0 = performance.now();
-        const posAttr = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+        const posAttr = modelGeometryOf(mesh).getAttribute('position') as THREE.BufferAttribute;
         const m = mesh.matrixWorld;
         const v = new THREE.Vector3();
 

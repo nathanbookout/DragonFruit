@@ -8,6 +8,7 @@
  */
 
 import * as THREE from 'three';
+import { modelGeometryOf } from '../autoSupport/meshStore';
 import { getOrCreateSDFCache } from '../PlacementLogic/Pathfinding/SDFCachePool';
 import { requestColumnClearanceMap } from '../PlacementLogic/Pathfinding/columnMapWorkerClient';
 import {
@@ -35,7 +36,7 @@ export async function prewarmSupportPlacementAsync(
     }
 
     mesh.updateWorldMatrix(true, false);
-    const geometry = mesh.geometry;
+    const geometry = modelGeometryOf(mesh);
     const matrix = mesh.matrixWorld.clone();
     const position = geometry.getAttribute('position');
     const sdf = getOrCreateSDFCache(mesh);
@@ -51,8 +52,8 @@ export async function prewarmSupportPlacementAsync(
         if (sdf.hasColumnMap(clearance, COLUMN_MAP_CELL_MM)) continue;
         const map = await requestColumnClearanceMap(mesh, clearance, COLUMN_MAP_CELL_MM);
         if (!map || isCancelled()) return;
-        if (mesh.geometry !== geometry
-            || mesh.geometry.getAttribute('position') !== position
+        if (modelGeometryOf(mesh) !== geometry
+            || geometry.getAttribute('position') !== position
             || !mesh.matrixWorld.equals(matrix)) {
             return;
         }

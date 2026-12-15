@@ -5,6 +5,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 
 import { symmetricSiblingTrunkIds, symmetryPlacementHits } from '../supportMirroring';
 import { addRoot, addSupportEntity, resetStore } from '@/supports/state';
+import { setModelNodeGeometries } from '@/supports/autoSupport/meshStore';
 import type { Roots, Trunk } from '@/supports/types';
 import { getSupportSymmetrySettings, updateSupportSymmetrySettings } from '@/supports/Settings/state';
 
@@ -29,6 +30,22 @@ test('mirror X yields a real surface hit on the opposite face', () => {
     assert.ok(Math.abs(hits[0].point.y - 1) < 1e-4);
     assert.ok(Math.abs(hits[0].point.z - 18) < 1e-4);
     assert.ok(hits[0].face, 'carries a face for normal smoothing');
+  } finally {
+    updateSupportSymmetrySettings(previous);
+  }
+});
+
+test('a model that draws a display mesh without a BVH still mirrors', () => {
+  const previous = { ...getSupportSymmetrySettings() };
+  try {
+    updateSupportSymmetrySettings({ mode: 'mirror', scope: 'global', x: true, y: false, z: false, toleranceMm: 0.5 });
+    const mesh = boxMesh();
+    const own = mesh.geometry;
+    mesh.geometry = new THREE.BoxGeometry(10, 10, 10, 4, 4, 4);
+    setModelNodeGeometries(mesh, { raycast: own });
+    const hits = symmetryPlacementHits(mesh, { x: 5, y: 1, z: 18 }, { x: 1, y: 0, z: 0 });
+    assert.equal(hits.length, 1);
+    assert.ok(Math.abs(hits[0].point.x + 5) < 1e-4);
   } finally {
     updateSupportSymmetrySettings(previous);
   }

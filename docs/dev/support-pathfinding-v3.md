@@ -215,5 +215,8 @@ Rules that follow from this:
 - **One collision oracle.** Everything asks `SDFCache`; `CollisionAvoidance`
   shares the same pool, so routing and manual placement cannot disagree about
   the geometry.
+- **The oracle reads the model's own mesh.** A model node may draw a refined
+  display mesh, which has no BVH and other triangle ids. Code handed the node
+  resolves its triangles with `modelGeometryOf`, never `mesh.geometry`.
 - **Bounded, reported cost.** Any new step needs a cap and a way to show what it
   spent. An unbounded search is how the previous system became unpredictable.

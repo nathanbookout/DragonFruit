@@ -6,6 +6,7 @@
  */
 
 import * as THREE from 'three';
+import { modelGeometryOf } from '../../autoSupport/meshStore';
 import { ColumnClearanceMap } from './ColumnClearanceMap';
 import type { ColumnClearanceRequest, ColumnClearanceResponse } from './columnClearanceBuild';
 
@@ -51,9 +52,10 @@ function getWorker(): Worker | null {
 }
 
 function poseKey(mesh: THREE.Mesh): string {
-    const attribute = mesh.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+    const geometry = modelGeometryOf(mesh);
+    const attribute = geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
     const version = attribute && 'version' in attribute ? attribute.version : 0;
-    return `${mesh.uuid}|${mesh.geometry.uuid}|${version}|${mesh.matrixWorld.elements.join(',')}`;
+    return `${mesh.uuid}|${geometry.uuid}|${version}|${mesh.matrixWorld.elements.join(',')}`;
 }
 
 function requestKey(mesh: THREE.Mesh, clearanceMm: number, cellMm: number): string {
@@ -78,7 +80,7 @@ export function requestColumnClearanceMap(
 
     const pose = poseKey(mesh);
     const sendPositions = lastSentPose !== pose;
-    const attribute = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const attribute = modelGeometryOf(mesh).getAttribute('position') as THREE.BufferAttribute;
     let positions: Float32Array | undefined;
     if (sendPositions) {
         const array = attribute.array;
